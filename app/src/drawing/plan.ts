@@ -1,4 +1,4 @@
-// A plan is the garden outline plus the beds drawn inside it. Beds reuse the outline's geometry,
+// A plan is the garden outline, the beds drawn inside it and the plants placed in those beds. Beds reuse the outline's geometry,
 // so drawing, corner editing and undo work the same on both.
 
 import { EMPTY, area, type Outline, type Pt } from './outline'
@@ -8,11 +8,13 @@ export type Soil = 'clay' | 'loam' | 'sandy' | 'unknown'
 export type Drainage = 'well' | 'moderate' | 'poor' | 'unknown'
 
 export type Bed = { id: string; name: string; points: Pt[]; closed: boolean; sun: Sun; soil: Soil; drainage: Drainage }
-export type Plan = { outline: Outline; beds: Bed[] }
-/** What is selected or being drawn: the garden outline or a bed id. */
+/** A plant placed on the plan; its bed is worked out from where it stands. */
+export type Planting = { id: string; plantId: string; x: number; y: number }
+export type Plan = { outline: Outline; beds: Bed[]; plantings: Planting[] }
+/** What is selected or being drawn: the garden outline, a bed id or a planting id. */
 export type Target = 'outline' | string
 
-export const EMPTY_PLAN: Plan = { outline: EMPTY, beds: [] }
+export const EMPTY_PLAN: Plan = { outline: EMPTY, beds: [], plantings: [] }
 
 export const SUN_LABELS: Record<Sun, string> = { full: 'Full sun', part: 'Part shade', shade: 'Shade', unknown: 'Unknown' }
 export const SUN_HINTS: Record<Sun, string> = { full: '6+ hours of direct sun', part: '3 to 6 hours', shade: 'Under 3 hours', unknown: '' }
@@ -37,7 +39,9 @@ export function nextBedName(beds: Bed[]) {
   return `Bed ${n}`
 }
 
-export const newBedId = () => `bed-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+export const newBedId = () => `bed-${uid()}`
+export const newPlantingId = () => `pl-${uid()}`
 
 export function addBed(plan: Plan, id: string, points: Pt[] = [], closed = false): Plan {
   const bed: Bed = { id, name: nextBedName(plan.beds), points, closed, sun: 'unknown', soil: 'unknown', drainage: 'unknown' }
@@ -49,7 +53,29 @@ export const updateBed = (plan: Plan, id: string, patch: Partial<Omit<Bed, 'id'>
   beds: plan.beds.map((b) => (b.id === id ? { ...b, ...patch } : b)),
 })
 
-export const removeBed = (plan: Plan, id: string): Plan => ({ ...plan, beds: plan.beds.filter((b) => b.id !== id) })
+/** Removes the bed and the plants standing in it. */
+export const removeBed = (plan: Plan, id: string): Plan => ({
+  ...plan,
+  beds: plan.beds.filter((b) => b.id !== id),
+  plantings: plan.plantings.filter((pl) => bedAt(plan, pl)?.id !== id),
+})
+
+/** The bed at a point; later beds sit on top of earlier ones. */
+export function bedAt(plan: Plan, p: Pt): Bed | undefined {
+  for (let i = plan.beds.length - 1; i >= 0; i--) {
+    const b = plan.beds[i]
+    if (b.closed && pointInPolygon(p, b.points)) return b
+  }
+}
+
+export const plantingsIn = (plan: Plan, bedId: string) => plan.plantings.filter((pl) => bedAt(plan, pl)?.id === bedId)
+export const findPlanting = (plan: Plan, id: string) => plan.plantings.find((pl) => pl.id === id)
+export const addPlanting = (plan: Plan, pl: Planting): Plan => ({ ...plan, plantings: [...plan.plantings, pl] })
+export const updatePlanting = (plan: Plan, id: string, patch: Partial<Omit<Planting, 'id'>>): Plan => ({
+  ...plan,
+  plantings: plan.plantings.map((pl) => (pl.id === id ? { ...pl, ...patch } : pl)),
+})
+export const removePlanting = (plan: Plan, id: string): Plan => ({ ...plan, plantings: plan.plantings.filter((pl) => pl.id !== id) })
 
 /** Area-weighted centre of a polygon, for placing its label. */
 export function centroid(points: Pt[]): Pt {

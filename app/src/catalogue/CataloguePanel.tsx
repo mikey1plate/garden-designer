@@ -6,17 +6,34 @@ import { TYPE_FILTERS, TYPE_LABELS, formatMonths, formatSize, searchPlants } fro
 
 const MOISTURE_LABELS = { dry: 'Dry', average: 'Average', moist: 'Moist' }
 
-export function CataloguePanel({ unit = 'm' }: { unit?: LengthUnit }) {
+type Props = {
+  unit?: LengthUnit
+  /** Set while the gardener is choosing a plant for a bed, e.g. "Choose a plant for Fence Bed". */
+  choosingFor?: string
+  onChoose?: (plantId: string) => void
+  onCancelChoose?: () => void
+  /** Present when plants can be placed: enables dragging rows (desktop) and "Place on plan". */
+  onPlace?: (plantId: string) => void
+  onDragPlant?: (plantId: string | null) => void
+}
+
+export function CataloguePanel({ unit = 'm', choosingFor, onChoose, onCancelChoose, onPlace, onDragPlant }: Props) {
   const [query, setQuery] = useState('')
   const [type, setType] = useState<PlantType | 'all'>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const results = useMemo(() => searchPlants(PLANTS, query, type), [query, type])
   const open = PLANTS.find((p) => p.id === openId)
 
-  if (open) return <Specimen plant={open} unit={unit} onBack={() => setOpenId(null)} />
+  if (open && !choosingFor) return <Specimen plant={open} unit={unit} onBack={() => setOpenId(null)} onPlace={onPlace} />
 
   return (
     <div className="panel catalogue">
+      {choosingFor && (
+        <div className="choosing" role="status">
+          <p>{choosingFor}</p>
+          <button type="button" onClick={onCancelChoose}>Cancel</button>
+        </div>
+      )}
       <label htmlFor="plant-search" className="visually-hidden">Search plants by common or botanical name</label>
       <input id="plant-search" type="search" placeholder="Search plants" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       <div className="type-filters" role="group" aria-label="Plant type">
@@ -30,7 +47,14 @@ export function CataloguePanel({ unit = 'm' }: { unit?: LengthUnit }) {
       <ul className="results">
         {results.map((p) => (
           <li key={p.id}>
-            <button type="button" className="result" onClick={() => setOpenId(p.id)}>
+            <button
+              type="button"
+              className="result"
+              onClick={() => (choosingFor ? onChoose?.(p.id) : setOpenId(p.id))}
+              draggable={!!onDragPlant && !choosingFor}
+              onDragStart={(e) => { e.dataTransfer.setData('text/plain', p.commonName); e.dataTransfer.effectAllowed = 'copy'; onDragPlant?.(p.id) }}
+              onDragEnd={() => onDragPlant?.(null)}
+            >
               <PlantSketch plant={p} className="thumb" />
               <span className="result-text">
                 <span className="result-name">{p.commonName}{p.cultivar && <> ‘{p.cultivar}’</>}</span>
@@ -45,10 +69,13 @@ export function CataloguePanel({ unit = 'm' }: { unit?: LengthUnit }) {
   )
 }
 
-function Specimen({ plant: p, unit, onBack }: { plant: Plant; unit: LengthUnit; onBack: () => void }) {
+function Specimen({ plant: p, unit, onBack, onPlace }: { plant: Plant; unit: LengthUnit; onBack: () => void; onPlace?: (id: string) => void }) {
   return (
     <article className="panel specimen" aria-labelledby="specimen-name">
-      <button type="button" className="back" onClick={onBack}>Back to results</button>
+      <div className="specimen-actions">
+        <button type="button" className="back" onClick={onBack}>Back to results</button>
+        {onPlace && <button type="button" className="primary" onClick={() => onPlace(p.id)}>Place on plan</button>}
+      </div>
       <figure className="plate">
         <PlantSketch plant={p} />
         <figcaption>Illustration to come: placeholder sketch</figcaption>
@@ -75,7 +102,7 @@ function Specimen({ plant: p, unit, onBack }: { plant: Plant; unit: LengthUnit; 
 }
 
 /** Placeholder field-guide sketch per plant type, hand-coloured with the bloom colour. */
-function PlantSketch({ plant, className }: { plant: Plant; className?: string }) {
+export function PlantSketch({ plant, className }: { plant: Plant; className?: string }) {
   const bloom = plant.bloom?.swatch ?? 'transparent'
   return (
     <svg viewBox="0 0 48 48" className={`sketch ${className ?? ''}`} role="img" aria-label={`Sketch of ${plant.commonName}`}>

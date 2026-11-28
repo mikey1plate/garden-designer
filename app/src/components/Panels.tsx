@@ -2,10 +2,13 @@
 import { useState } from 'react'
 import { dist } from '../drawing/outline'
 import {
-  DRAINAGE_LABELS, SOIL_LABELS, SUN_HINTS, SUN_LABELS, bedOutsideGarden, findBed,
+  DRAINAGE_LABELS, SOIL_LABELS, SUN_HINTS, SUN_LABELS, bedAt, bedOutsideGarden, findBed, findPlanting, plantingsIn,
   type Bed, type Plan, type Target,
 } from '../drawing/plan'
 import { formatArea, formatLength } from '../drawing/scale'
+import { PlantSketch } from '../catalogue/CataloguePanel'
+import { PLANTS } from '../catalogue/plants'
+import { TYPE_LABELS, formatSize } from '../catalogue/search'
 
 type DetailsProps = {
   plan: Plan
@@ -13,15 +16,46 @@ type DetailsProps = {
   onUpdateBed: (id: string, patch: Partial<Omit<Bed, 'id'>>) => void
   onDeleteBed: (id: string) => void
   onStartOver: () => void
+  onChooseAnother: (plantingId: string) => void
+  onRemovePlanting: (plantingId: string) => void
 }
 
-export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOver }: DetailsProps) {
+export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOver, onChooseAnother, onRemovePlanting }: DetailsProps) {
   const garden = plan.outline
   const bed = target && target !== 'outline' ? findBed(plan, target) : undefined
+  const planting = target ? findPlanting(plan, target) : undefined
+  const plant = planting && PLANTS.find((p) => p.id === planting.plantId)
+
+  if (planting && plant) {
+    const unit = garden.scale?.unit
+    return (
+      <div className="panel planting-details">
+        <figure className="plate">
+          <PlantSketch plant={plant} />
+          <figcaption>Illustration to come: placeholder sketch</figcaption>
+        </figure>
+        <header>
+          <h3>{plant.commonName}{plant.cultivar && <> ‘{plant.cultivar}’</>}</h3>
+          <i className="botanical">{plant.botanicalName}</i>
+        </header>
+        <dl className="facts">
+          <dt>Bed</dt><dd>{bedAt(plan, planting)?.name ?? 'Not in a bed'}</dd>
+          <dt>Type</dt><dd>{TYPE_LABELS[plant.type]}</dd>
+          <dt>Mature spread</dt><dd>{formatSize(plant.spreadCm, unit)}</dd>
+          <dt>Mature height</dt><dd>{formatSize(plant.heightCm, unit)}</dd>
+        </dl>
+        {!garden.scale && <p className="empty">Add a measurement with Scale to see this plant at its real mature size.</p>}
+        <div className="row-actions">
+          <button type="button" onClick={() => onChooseAnother(planting.id)}>Choose another plant</button>
+          <button type="button" className="quiet-danger" onClick={() => onRemovePlanting(planting.id)}>Remove</button>
+        </div>
+      </div>
+    )
+  }
 
   if (bed?.closed) {
     // Keyed on the name so an undo that renames the bed refreshes the field.
-    return <BedDetails key={`${bed.id}:${bed.name}`} bed={bed} outside={bedOutsideGarden(bed, garden)} onUpdate={(p) => onUpdateBed(bed.id, p)} onDelete={() => onDeleteBed(bed.id)} />
+    return <BedDetails key={`${bed.id}:${bed.name}`} bed={bed} plantCount={plantingsIn(plan, bed.id).length} outside={bedOutsideGarden(bed, garden)} onUpdate={(p) => onUpdateBed(bed.id, p)} onDelete={() => onDeleteBed(bed.id)} />
   }
 
   if (target === 'outline' && garden.closed) {
@@ -53,7 +87,7 @@ export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOv
   )
 }
 
-function BedDetails({ bed, outside, onUpdate, onDelete }: { bed: Bed; outside: boolean; onUpdate: (p: Partial<Omit<Bed, 'id'>>) => void; onDelete: () => void }) {
+function BedDetails({ bed, plantCount, outside, onUpdate, onDelete }: { bed: Bed; plantCount: number; outside: boolean; onUpdate: (p: Partial<Omit<Bed, 'id'>>) => void; onDelete: () => void }) {
   const [name, setName] = useState(bed.name)
 
   function saveName() {
@@ -81,7 +115,9 @@ function BedDetails({ bed, outside, onUpdate, onDelete }: { bed: Bed; outside: b
       <Choice legend="Soil" name="soil" value={bed.soil} labels={SOIL_LABELS} onChange={(soil) => onUpdate({ soil })} />
       <Choice legend="Drainage" name="drainage" value={bed.drainage} labels={DRAINAGE_LABELS} onChange={(drainage) => onUpdate({ drainage })} />
 
-      <button type="button" className="quiet-danger" onClick={onDelete}>Delete bed</button>
+      <button type="button" className="quiet-danger" onClick={onDelete}>
+        {plantCount ? `Delete bed and its ${plantCount === 1 ? 'plant' : `${plantCount} plants`}` : 'Delete bed'}
+      </button>
     </div>
   )
 }

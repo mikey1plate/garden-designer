@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_PLAN, addBed, bedOutsideGarden, centroid, findBed, getShape, pointInPolygon, removeBed, setShape, updateBed, type Plan } from './plan'
+import { EMPTY_PLAN, addBed, addPlanting, bedAt, plantingsIn, removePlanting, updatePlanting, bedOutsideGarden, centroid, findBed, getShape, pointInPolygon, removeBed, setShape, updateBed, type Plan } from './plan'
 
 const square = [{ x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 500 }, { x: 100, y: 500 }]
 const garden: Plan = { ...EMPTY_PLAN, outline: { points: square, closed: true } }
@@ -39,5 +39,31 @@ describe('geometry', () => {
     const outside = addBed(garden, 'b', [{ x: 150, y: 150 }, { x: 700, y: 150 }, { x: 300, y: 300 }], true)
     expect(bedOutsideGarden(inside.beds[0], garden.outline)).toBe(false)
     expect(bedOutsideGarden(outside.beds[0], garden.outline)).toBe(true)
+  })
+})
+
+describe('plantings', () => {
+  const twoBeds = addBed(addBed(garden, 'a', [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }, { x: 100, y: 300 }], true),
+    'b', [{ x: 200, y: 200 }, { x: 450, y: 200 }, { x: 450, y: 450 }, { x: 200, y: 450 }], true)
+
+  it('works out the bed a plant stands in, with later beds on top', () => {
+    expect(bedAt(twoBeds, { x: 150, y: 150 })?.id).toBe('a')
+    expect(bedAt(twoBeds, { x: 250, y: 250 })?.id).toBe('b')
+    expect(bedAt(twoBeds, { x: 480, y: 480 })).toBeUndefined()
+  })
+
+  it('adds, moves, swaps and removes plants', () => {
+    let p = addPlanting(twoBeds, { id: 'p1', plantId: 'hosta-francee', x: 150, y: 150 })
+    expect(plantingsIn(p, 'a').map((x) => x.id)).toEqual(['p1'])
+    p = updatePlanting(p, 'p1', { x: 400, y: 400, plantId: 'astilbe-fanal' })
+    expect(plantingsIn(p, 'a')).toEqual([])
+    expect(plantingsIn(p, 'b')[0]).toMatchObject({ plantId: 'astilbe-fanal' })
+    expect(removePlanting(p, 'p1').plantings).toEqual([])
+  })
+
+  it('removing a bed removes only the plants in it', () => {
+    let p = addPlanting(twoBeds, { id: 'in-a', plantId: 'x', x: 150, y: 150 })
+    p = addPlanting(p, { id: 'in-b', plantId: 'x', x: 400, y: 400 })
+    expect(removeBed(p, 'a').plantings.map((x) => x.id)).toEqual(['in-b'])
   })
 })

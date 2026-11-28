@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
+import { PLANTS, type Plant } from '../catalogue/plants'
 import {
   EMPTY, PLAN_SIZE, addCorner, area, canClose, close, commit, commitFrom, dist, fromStroke, insertVertex, midpoint, moveVertex,
   type History, type Outline, type Pt,
 } from './outline'
 import {
-  SUN_LABELS, bedOutsideGarden, centroid, findBed, getShape, removeBed, setShape,
-  type Plan, type Target,
+  SUN_LABELS, addPlanting, bedAt, bedOutsideGarden, centroid, findBed, findPlanting, getShape, newPlantingId, removeBed,
+  removePlanting, setShape, updatePlanting,
+  type Plan, type Planting, type Target,
 } from './plan'
 import { METRES_PER_FOOT, formatArea, formatLength, parseLength, scaleFromEdge, type LengthUnit } from './scale'
 
 export type Method = 'corners' | 'freehand' | null
+/** Placing a plant: choosing one (no plantId yet), tapping its spot, or swapping an existing planting. */
+export type Placing = { bedId?: string; plantId?: string; replaceId?: string }
 
 type Props = {
   history: History<Plan>
@@ -21,10 +25,16 @@ type Props = {
   target: Target | null
   setTarget: (t: Target | null) => void
   onBedFinished: (id: string) => void
+  placing: Placing | null
+  setPlacing: (p: Placing | null) => void
+  onAddPlant: (bedId: string) => void
+  onChooseAnother: (plantingId: string) => void
+  dragPlantId: string | null
   tools?: ReactNode
 }
 
 type Drag = { index: number; before: Plan; moved: boolean }
+type PlantDrag = { id: string; before: Plan; moved: boolean }
 
 const HIT_PX = 22 // touch-sized hit radius around corners and the closing point
 const NUDGE = 5
@@ -32,16 +42,20 @@ const SMOOTH_PX = 12 // freehand wobble smaller than this on screen is ignored
 const MIN_EDGE_PX = 56 // no add-corner dot on edges shorter than this
 const MIN_LABEL_PX = 36 // no length label on edges shorter than this
 const LABEL_OFFSET_PX = 16
+const UNSCALED_FOOTPRINT_PX = 10 // marker size until a measurement gives plants their real size
+const plantById = (id: string) => PLANTS.find((p) => p.id === id)
 
 const toPoints = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ')
 
 export function GardenCanvas(props: Props) {
   const { history, setHistory, method, setMethod, measuring, setMeasuring, target, setTarget, onBedFinished, tools } = props
+  const { placing, setPlacing, onAddPlant, onChooseAnother, dragPlantId } = props
   const svgRef = useRef<SVGSVGElement>(null)
   const [unit, setUnit] = useState(1) // plan units per screen pixel
   const [stroke, setStroke] = useState<Pt[] | null>(null)
   const [hover, setHover] = useState<Pt | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [plantDrag, setPlantDrag] = useState<PlantDrag | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [edge, setEdge] = useState<number | null>(null)
   const [lengthText, setLengthText] = useState('')
@@ -58,10 +72,19 @@ export function GardenCanvas(props: Props) {
     ? garden.points.length ? 'corners' : method ?? 'intro'
     : measuring ? 'measure'
     : drawingBed ? (o!.points.length ? 'corners' : method ?? 'choose')
+    : placing?.plantId && !placing.replaceId ? 'place'
     : 'select'
   const drawing = view === 'corners' || view === 'freehand' || view === 'choose'
   const hasPlan = view !== 'intro'
   const scale = garden.scale
+  const selectedPlanting = target ? findPlanting(plan, target) : undefined
+  const placingPlant = placing?.plantId ? plantById(placing.plantId) : undefined
+  const placingBed = placing?.bedId ? findBed(plan, placing.bedId) : undefined
+
+  /** Mature spread as a radius in plan units, or a fixed marker until the plan has a scale. */
+  function radius(plant: Plant, which: 0 | 1 = 1) {
+    return scale ? plant.spreadCm[which] / 200 / scale.metresPerUnit : UNSCALED_FOOTPRINT_PX * unit
+  }
 
   useEffect(() => {
     const svg = svgRef.current
@@ -78,7 +101,7 @@ export function GardenCanvas(props: Props) {
     if (!measuring) { setEdge(null); setLengthError(null) }
   }, [measuring])
 
-  function toPlan(e: PointerEvent): Pt {
+  function toPlan(e: { clientX: number; clientY: number }): Pt {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svgRef.current!.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
@@ -141,16 +164,69 @@ export function GardenCanvas(props: Props) {
     } else if (view === 'freehand') {
       e.currentTarget.setPointerCapture(e.pointerId)
       setStroke([p])
+    } else if (view === 'place' && placing?.plantId) {
+      const bed = bedAt(plan, p)
+      if (!bed) setNotice(placingBed ? `Tap inside ${placingBed.name}.` : 'Tap inside a bed.')
+      else if (placingBed && bed.id !== placingBed.id) setNotice(`That spot is in ${bed.name}. Tap inside ${placingBed.name}.`)
+      else plant(placing.plantId, p)
     } else if (view === 'select') setTarget(null)
+  }
+
+  function plant(plantId: string, p: Pt) {
+    const pl: Planting = { id: newPlantingId(), plantId, x: p.x, y: p.y }
+    setHistory((h) => commit(h, addPlanting(h.present, pl)))
+    setPlacing(null)
+    setHover(null)
+    setTarget(pl.id)
+  }
+
+  // Desktop: drag a plant from the catalogue onto a bed.
+  function onDragOver(e: DragEvent<SVGSVGElement>) {
+    if (!dragPlantId || view !== 'select') return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    setHover(toPlan(e))
+  }
+
+  function onDrop(e: DragEvent<SVGSVGElement>) {
+    if (!dragPlantId || view !== 'select') return
+    e.preventDefault()
+    const p = toPlan(e)
+    setHover(null)
+    if (bedAt(plan, p)) plant(dragPlantId, p)
+    else setNotice('Drop the plant inside a bed.')
+  }
+
+  function startPlantDrag(e: PointerEvent, id: string) {
+    if (view !== 'select') return
+    e.stopPropagation()
+    svgRef.current!.setPointerCapture(e.pointerId)
+    setTarget(id)
+    setNotice(null)
+    setPlantDrag({ id, before: plan, moved: false })
+  }
+
+  function onPlantingKey(e: KeyboardEvent, pl: Planting) {
+    const step = e.shiftKey ? NUDGE * 4 : NUDGE
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTarget(pl.id); return }
+    if (!d) return
+    e.preventDefault()
+    const next = { x: pl.x + d[0], y: pl.y + d[1] }
+    if (!bedAt(plan, next)) return setNotice('Plants need to stay inside a bed.')
+    setHistory((h) => commit(h, updatePlanting(h.present, pl.id, next)))
   }
 
   function onPointerMove(e: PointerEvent<SVGSVGElement>) {
     const p = toPlan(e)
     if (stroke) setStroke([...stroke, p])
-    else if (drag && t) {
+    else if (plantDrag) {
+      setHistory((h) => ({ ...h, present: updatePlanting(h.present, plantDrag.id, p) }))
+      if (!plantDrag.moved) setPlantDrag({ ...plantDrag, moved: true })
+    } else if (drag && t) {
       setHistory((h) => ({ ...h, present: setShape(h.present, t, moveVertex(getShape(h.present, t)!, drag.index, p)) }))
       if (!drag.moved) setDrag({ ...drag, moved: true })
-    } else if (view === 'corners' && e.pointerType !== 'touch') setHover(p)
+    } else if ((view === 'corners' || view === 'place') && e.pointerType !== 'touch') setHover(p)
   }
 
   function onPointerUp() {
@@ -163,6 +239,14 @@ export function GardenCanvas(props: Props) {
     if (drag) {
       if (drag.moved) setHistory((h) => commitFrom(h, drag.before, h.present))
       setDrag(null)
+    }
+    if (plantDrag) {
+      const pl = findPlanting(plan, plantDrag.id)
+      if (plantDrag.moved && pl && !bedAt(plan, pl)) {
+        setHistory((h) => ({ ...h, present: plantDrag.before })) // dropped outside every bed: put it back
+        setNotice('Plants need to stay inside a bed.')
+      } else if (plantDrag.moved) setHistory((h) => commitFrom(h, plantDrag.before, h.present))
+      setPlantDrag(null)
     }
   }
 
@@ -196,6 +280,7 @@ export function GardenCanvas(props: Props) {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (view === 'measure') setMeasuring(false)
+      else if (view === 'place') setPlacing(null)
       else if (drawing) cancel()
     }
     window.addEventListener('keydown', onKey)
@@ -215,11 +300,14 @@ export function GardenCanvas(props: Props) {
     freehand: `Drag around the edge of the ${thing}, then let go.`,
     choose: 'How do you want to draw this bed?',
     measure: edge === null ? 'Tap an edge of the garden whose real length you know.' : '',
-    select: editing
+    place: placingPlant ? `Tap a spot in ${placingBed?.name ?? 'a bed'} for the ${placingPlant.commonName.toLowerCase()}.` : '',
+    select: selectedPlanting
+      ? `${plantById(selectedPlanting.plantId)?.commonName ?? 'Plant'} in ${bedAt(plan, selectedPlanting)?.name ?? 'no bed'}. Drag it to move it.${scale ? '' : ' Add a measurement with Scale to see its mature size.'}`
+      : editing
       ? selectedBed && bedOutsideGarden(selectedBed, garden)
         ? 'Part of this bed is outside the garden outline. Drag its corners inside.'
         : 'Drag a corner to adjust it. Drag a small dot on an edge to add a corner.'
-      : plan.beds.length ? 'Tap a bed to edit it, or add another bed.' : 'Use Add bed to draw a bed inside your garden.',
+      : plan.beds.some((b) => b.closed) ? 'Tap a bed to edit it, or its + to add a plant.' : 'Use Add bed to draw a bed inside your garden.',
   }[view]
 
   return (
@@ -267,6 +355,14 @@ export function GardenCanvas(props: Props) {
               <button type="button" onClick={() => finish(close(o!))} disabled={!canClose(o!.points)}>Finish shape</button>
             )}
             {view === 'measure' && <button type="button" onClick={() => setMeasuring(false)}>Cancel</button>}
+            {view === 'place' && <button type="button" onClick={() => setPlacing(null)}>Cancel</button>}
+            {view === 'select' && selectedPlanting && (
+              <>
+                <button type="button" onClick={() => onChooseAnother(selectedPlanting.id)}>Choose another plant</button>
+                <button type="button" onClick={() => { setHistory((h) => commit(h, removePlanting(h.present, selectedPlanting.id))); setTarget(null) }}>Remove</button>
+                <button type="button" className="primary" onClick={() => setTarget(null)}>Keep</button>
+              </>
+            )}
             {drawing && <button type="button" onClick={cancel}>Cancel</button>}
           </div>
         )}
@@ -299,6 +395,9 @@ export function GardenCanvas(props: Props) {
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onPointerLeave={() => setHover(null)}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+          onDragLeave={() => setHover(null)}
         >
           <defs>
             <pattern id="plan-grid" width="50" height="50" patternUnits="userSpaceOnUse">
@@ -321,6 +420,27 @@ export function GardenCanvas(props: Props) {
               <polygon points={toPoints(b.points)} />
             </g>
           ))}
+          {[...plan.plantings]
+            .map((pl) => ({ pl, plant: plantById(pl.plantId) }))
+            .filter((x): x is { pl: Planting; plant: Plant } => !!x.plant)
+            .sort((a, b) => b.plant.spreadCm[1] - a.plant.spreadCm[1]) // small plants on top of big ones
+            .map(({ pl, plant }) => (
+              <g
+                key={pl.id}
+                className={`footprint${pl.id === target ? ' is-selected' : ''}${scale ? '' : ' unscaled'}`}
+                style={{ ['--bloom' as string]: plant.bloom?.swatch ?? 'var(--sun-part)' }}
+                tabIndex={view === 'select' ? 0 : -1}
+                role="button"
+                aria-label={`${plant.commonName}${plant.cultivar ? ` ${plant.cultivar}` : ''}. Use the arrow keys to move it.`}
+                onPointerDown={(e) => startPlantDrag(e, pl.id)}
+                onKeyDown={(e) => onPlantingKey(e, pl)}
+              >
+                <circle cx={pl.x} cy={pl.y} r={radius(plant)} className="spread" />
+                {scale && plant.spreadCm[0] < plant.spreadCm[1] && <circle cx={pl.x} cy={pl.y} r={radius(plant, 0)} className="spread-min" />}
+                <circle cx={pl.x} cy={pl.y} r={2.5 * unit} className="stem" />
+              </g>
+            ))}
+
           {plan.beds.filter((b) => b.closed).map((b) => {
             const c = centroid(b.points)
             return (
@@ -367,6 +487,48 @@ export function GardenCanvas(props: Props) {
               />
             )
           })}
+
+          {view === 'select' && !plantDrag && plan.beds.filter((b) => b.closed).map((b) => {
+            const c = centroid(b.points)
+            const y = c.y + 44 * unit // below the two-line bed label
+            return (
+              <g
+                key={`add${b.id}`}
+                className="bed-add"
+                role="button"
+                tabIndex={0}
+                aria-label={`Add a plant to ${b.name}`}
+                onPointerDown={(e) => { e.stopPropagation(); onAddPlant(b.id) }}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onAddPlant(b.id))}
+              >
+                <circle cx={c.x} cy={y} r={HIT_PX * unit} className="hit" />
+                <circle cx={c.x} cy={y} r={13 * unit} className="disc" />
+                <path d={`M${c.x - 6 * unit} ${y}h${12 * unit}M${c.x} ${y - 6 * unit}v${12 * unit}`} className="plus" />
+              </g>
+            )
+          })}
+
+          {selectedPlanting && (() => {
+            const plant = plantById(selectedPlanting.plantId)
+            if (!plant) return null
+            return (
+              <text x={selectedPlanting.x} y={selectedPlanting.y - radius(plant) - 8 * unit} className="planting-label" fontSize={13 * unit}>
+                {plant.commonName}
+              </text>
+            )
+          })()}
+
+          {hover && (view === 'place' || dragPlantId) && (() => {
+            const plant = placingPlant ?? (dragPlantId ? plantById(dragPlantId) : undefined)
+            if (!plant) return null
+            const ok = !!bedAt(plan, hover) && (!placingBed || bedAt(plan, hover)?.id === placingBed.id)
+            return (
+              <g className={`footprint ghost${ok ? '' : ' not-allowed'}`} style={{ ['--bloom' as string]: plant.bloom?.swatch ?? 'var(--sun-part)' }}>
+                <circle cx={hover.x} cy={hover.y} r={radius(plant)} className="spread" />
+                <circle cx={hover.x} cy={hover.y} r={2.5 * unit} className="stem" />
+              </g>
+            )
+          })()}
 
           {editing && editing.points.map((p, i) => {
             const q = editing.points[(i + 1) % editing.points.length]

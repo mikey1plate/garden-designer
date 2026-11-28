@@ -124,7 +124,7 @@ button.quiet-danger { align-self: flex-start; color: var(--danger); background: 
 .outline-stroke { stroke-width: 2; opacity: 0.8; }
 .outline-preview { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 6; vector-effect: non-scaling-stroke; opacity: 0.7; }
 .corner .dot { fill: var(--paper); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.corner .hit, .mid-handle .hit { fill: transparent; }
+.corner .hit, .mid-handle .hit, .bed-add .hit { fill: transparent; }
 .corner[role='button'] { cursor: grab; }
 .corner:focus { outline: none; }
 .corner:focus-visible .dot { fill: var(--accent); stroke-width: 3; }
@@ -230,3 +230,28 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .source { margin: 0; font-size: 0.82rem; color: var(--muted); }
 .source.caution { font-size: 0.82rem; }
 input[type='search']::placeholder { color: var(--muted); }
+
+/* Plants on the plan */
+.footprint { cursor: grab; outline: none; }
+.plan-place .footprint, .plan-measure .footprint { pointer-events: none; }
+.footprint .spread { fill: color-mix(in srgb, var(--bloom) 32%, transparent); stroke: color-mix(in srgb, var(--bloom) 75%, var(--ink)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.footprint .spread-min { fill: none; stroke: color-mix(in srgb, var(--bloom) 70%, var(--ink)); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; opacity: 0.8; }
+.footprint .stem { fill: var(--ink); }
+.footprint.unscaled .spread { stroke-dasharray: 2 2; }
+.footprint.is-selected .spread, .footprint:focus-visible .spread { stroke: var(--accent); stroke-width: 3; }
+.footprint.ghost { pointer-events: none; opacity: 0.85; }
+.footprint.ghost .spread { stroke-dasharray: 6 4; }
+.footprint.ghost.not-allowed .spread { fill: color-mix(in srgb, var(--danger) 14%, transparent); stroke: var(--danger); }
+.planting-label { fill: var(--fg); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; font-weight: 600; pointer-events: none; }
+.bed-add { cursor: pointer; outline: none; }
+.bed-add .disc { fill: var(--accent); stroke: var(--paper); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.bed-add .plus { stroke: var(--on-accent); stroke-width: 2.2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.bed-add:hover .disc, .bed-add:focus-visible .disc { stroke: var(--accent); stroke-width: 4; }
+.plan-place { cursor: copy; }
+
+.choosing { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 8px; background: var(--bed-fill); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.choosing p { margin: 0; font-weight: 600; }
+.result[draggable='true'] { cursor: grab; }
+.specimen-actions, .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.planting-details header { display: flex; flex-direction: column; gap: 2px; }
+.planting-details .plate .sketch { max-width: 140px; }

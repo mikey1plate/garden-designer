@@ -3,9 +3,13 @@ import { AccountButton } from './components/AccountButton'
 import { BottomSheet } from './components/BottomSheet'
 import { DetailsPanel } from './components/Panels'
 import { CataloguePanel } from './catalogue/CataloguePanel'
-import { GardenCanvas, type Method } from './drawing/GardenCanvas'
+import { GardenCanvas, type Method, type Placing } from './drawing/GardenCanvas'
 import { commit, undo, type History } from './drawing/outline'
-import { EMPTY_PLAN, addBed, findBed, newBedId, removeBed, updateBed, type Bed, type Plan, type Target } from './drawing/plan'
+import {
+  EMPTY_PLAN, addBed, findBed, findPlanting, newBedId, removeBed, removePlanting, updateBed, updatePlanting,
+  type Bed, type Plan, type Target,
+} from './drawing/plan'
+import { PLANTS } from './catalogue/plants'
 
 const DESKTOP = '(min-width: 900px)'
 
@@ -25,7 +29,13 @@ type Sheet = 'catalogue' | 'details' | null
 export default function App() {
   const isDesktop = useIsDesktop()
   const [sheet, setSheet] = useState<Sheet>(null)
-  const closeSheet = useCallback(() => setSheet(null), [])
+  const [placing, setPlacing] = useState<Placing | null>(null)
+  const [dragPlantId, setDragPlantId] = useState<string | null>(null)
+  // Closing the sheet while choosing a plant abandons the choice.
+  const closeSheet = useCallback(() => {
+    setSheet(null)
+    setPlacing((p) => (p && !p.plantId ? null : p))
+  }, [])
   const [history, setHistory] = useState<History<Plan>>({ past: [], present: EMPTY_PLAN })
   const [method, setMethod] = useState<Method>(null)
   const [measuring, setMeasuring] = useState(false)
@@ -37,13 +47,56 @@ export default function App() {
   const doUndo = useCallback(() => {
     setHistory(undo)
     setMeasuring(false)
+    setPlacing(null)
   }, [])
+  const canPlace = plan.beds.some((b) => b.closed)
+
+  /** Opens the catalogue to choose a plant: the bottom sheet on phones, the sidebar search on desktop. */
+  function openChooser(p: Placing) {
+    setMeasuring(false)
+    setPlacing(p)
+    if (window.matchMedia(DESKTOP).matches) setTimeout(() => document.getElementById('plant-search')?.focus())
+    else setSheet('catalogue')
+  }
+
+  function choose(plantId: string) {
+    if (placing?.replaceId) {
+      const id = placing.replaceId
+      setHistory((h) => commit(h, updatePlanting(h.present, id, { plantId })))
+      setTarget(id)
+      setPlacing(null)
+    } else setPlacing({ ...placing, plantId })
+    setSheet(null)
+  }
+
+  function placeFromSpecimen(plantId: string) {
+    setPlacing({ plantId })
+    setSheet(null)
+  }
+
+  const choosingFor = placing && !placing.plantId
+    ? placing.replaceId
+      ? `Choose a plant to replace the ${PLANTS.find((p) => p.id === findPlanting(plan, placing.replaceId!)?.plantId)?.commonName.toLowerCase() ?? 'plant'}`
+      : `Choose a plant for ${findBed(plan, placing.bedId ?? '')?.name ?? 'this bed'}`
+    : undefined
+
+  const catalogue = (
+    <CataloguePanel
+      unit={plan.outline.scale?.unit}
+      choosingFor={choosingFor}
+      onChoose={choose}
+      onCancelChoose={() => { setPlacing(null); setSheet(null) }}
+      onPlace={canPlace ? placeFromSpecimen : undefined}
+      onDragPlant={isDesktop && canPlace ? setDragPlantId : undefined}
+    />
+  )
 
   function startOver() {
     setMeasuring(false)
     setHistory((h) => commit(h, EMPTY_PLAN))
     setTarget(null)
     setMethod(null)
+    setPlacing(null)
     setSheet(null)
   }
 
@@ -68,6 +121,8 @@ export default function App() {
       onUpdateBed={(id, patch: Partial<Omit<Bed, 'id'>>) => setHistory((h) => commit(h, updateBed(h.present, id, patch)))}
       onDeleteBed={(id) => { setHistory((h) => commit(h, removeBed(h.present, id))); setTarget(null) }}
       onStartOver={startOver}
+      onChooseAnother={(id) => openChooser({ replaceId: id })}
+      onRemovePlanting={(id) => { setHistory((h) => commit(h, removePlanting(h.present, id))); setTarget(null) }}
     />
   )
 
@@ -101,7 +156,7 @@ export default function App() {
         {isDesktop && (
           <aside className="sidebar" aria-label="Plant catalogue">
             <h2>Plants</h2>
-            <CataloguePanel unit={plan.outline.scale?.unit} />
+            {catalogue}
           </aside>
         )}
 
@@ -115,6 +170,11 @@ export default function App() {
           target={target}
           setTarget={setTarget}
           onBedFinished={onBedFinished}
+          placing={placing}
+          setPlacing={setPlacing}
+          onAddPlant={(bedId) => openChooser({ bedId })}
+          onChooseAnother={(id) => openChooser({ replaceId: id })}
+          dragPlantId={dragPlantId}
           tools={isDesktop && <div className="canvas-tools" role="toolbar" aria-label="Drawing tools">{tools}</div>}
         />
 
@@ -130,7 +190,7 @@ export default function App() {
         <>
           {sheet && (
             <BottomSheet title={sheet === 'catalogue' ? 'Plants' : 'Details'} onClose={closeSheet}>
-              {sheet === 'catalogue' ? <CataloguePanel unit={plan.outline.scale?.unit} /> : details}
+              {sheet === 'catalogue' ? catalogue : details}
             </BottomSheet>
           )}
           <nav className="toolbar" aria-label="Tools">
