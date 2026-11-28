@@ -12,6 +12,7 @@ import {
   type Plan, type Planting, type Target,
 } from './plan'
 import { METRES_PER_FOOT, formatArea, formatLength, parseLength, scaleFromEdge, type LengthUnit } from './scale'
+import { gridStepFor, refsForDraggedCorner, refsForNewCorner, snapPoint, type Ref, type Snap } from './snap'
 import {
   BUTTON_STEP, FIT, MAX_ZOOM, MIN_ZOOM, gesture, isFit, screenFraction, viewBox, viewSize, wheelRatio, zoomPercent,
   type Frac, type View,
@@ -54,6 +55,8 @@ const LABEL_OFFSET_PX = 16
 const UNSCALED_FOOTPRINT_PX = 10 // marker size until a measurement gives plants their real size
 const TAP_SLOP_PX = 8 // a touch that moves further than this is a drag, not a tap
 const MID: Frac = { x: 0.5, y: 0.5 }
+const HOLD_MS = 400 // pressing and holding a finger this long places a point without snapping
+const SNAP_KEY = 'garden-designer:snap'
 const plantById = (id: string) => PLANTS.find((p) => p.id === id)
 
 const toPoints = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ')
@@ -68,6 +71,11 @@ export function GardenCanvas(props: Props) {
   const [panning, setPanning] = useState(false)
   const [spaceDown, setSpaceDown] = useState(false)
   const [zoomNote, setZoomNote] = useState('')
+  const [snapOn, setSnapOn] = useState(() => {
+    try { return localStorage.getItem(SNAP_KEY) !== 'off' } catch { return true }
+  })
+  const [snapHit, setSnapHit] = useState<Snap | null>(null) // the snap being shown while hovering or dragging
+  const hold = useRef<{ timer: number | null; x: number; y: number; active: boolean }>({ timer: null, x: 0, y: 0, active: false })
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ view0: View; mid0: Frac; dist0: number } | null>(null)
   const pan = useRef<{ id: number; view0: View; frac0: Frac; x: number; y: number; moved: boolean; isTap: boolean; shape: string | null } | null>(null)
@@ -98,6 +106,7 @@ export function GardenCanvas(props: Props) {
   const drawing = view === 'corners' || view === 'freehand' || view === 'choose'
   const hasPlan = view !== 'intro'
   const unit = size ? viewSize(vp) / size : 1 // plan units per screen pixel, so handles and tolerances keep their on-screen size
+  const gridStep = gridStepFor(unit, garden.scale) // the dots drawn are the points that snap
   const scale = garden.scale
   const selectedPlanting = target ? findPlanting(plan, target) : undefined
   const placingPlant = placing?.plantId ? plantById(placing.plantId) : undefined
@@ -150,6 +159,7 @@ export function GardenCanvas(props: Props) {
       } else if (e.key === '+' || e.key === '=') setVp((v) => gesture(v, MID, BUTTON_STEP, MID))
       else if (e.key === '-' || e.key === '_') setVp((v) => gesture(v, MID, 1 / BUTTON_STEP, MID))
       else if (e.key === '0') setVp(FIT)
+      else if (e.key === 's' || e.key === 'S') setSnapOn((on) => !on)
     }
     const up = (e: globalThis.KeyboardEvent) => { if (e.code === 'Space') setSpaceDown(false) }
     const blur = () => { setSpaceDown(false); pointers.current.clear() }
@@ -169,6 +179,10 @@ export function GardenCanvas(props: Props) {
     const t = setTimeout(() => setZoomNote(isFit(vp) ? '' : `Zoom ${zoomPercent(vp)}`), 400)
     return () => clearTimeout(t)
   }, [vp, hasPlan])
+
+  useEffect(() => {
+    try { localStorage.setItem(SNAP_KEY, snapOn ? 'on' : 'off') } catch { /* storage blocked: the choice lasts for this visit */ }
+  }, [snapOn])
 
   function toPlan(e: { clientX: number; clientY: number }): Pt {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svgRef.current!.getScreenCTM()!.inverse())
@@ -222,9 +236,45 @@ export function GardenCanvas(props: Props) {
 
   const fractionOf = (e: { clientX: number; clientY: number }) => screenFraction(svgRef.current!.getBoundingClientRect(), e.clientX, e.clientY)
 
+  function armHold(e: PointerEvent<SVGSVGElement>) {
+    const h = hold.current
+    if (h.timer) window.clearTimeout(h.timer)
+    h.active = false
+    h.timer = null
+    if (e.pointerType !== 'touch') return
+    h.x = e.clientX
+    h.y = e.clientY
+    h.timer = window.setTimeout(() => { h.active = true; h.timer = null; setSnapHit(null) }, HOLD_MS)
+  }
+
+  function disarmHold() {
+    const h = hold.current
+    if (h.timer) window.clearTimeout(h.timer)
+    h.timer = null
+    h.active = false
+  }
+
+  /** Snaps a point being drawn or dragged, unless snapping is off or bypassed (Alt or Shift held, or a held touch). */
+  function snapTo(p: Pt, refs: Ref[], mods?: { altKey: boolean; shiftKey: boolean }): Snap | null {
+    if (!snapOn || hold.current.active || mods?.altKey || mods?.shiftKey) return null
+    // Snap to the outline and every finished bed except the shape being edited.
+    const shapes: Pt[][] = []
+    if (garden.closed && t !== 'outline') shapes.push(garden.points)
+    for (const b of plan.beds) if (b.closed && b.id !== t) shapes.push(b.points)
+    return snapPoint(p, {
+      unit,
+      corners: shapes.flat(),
+      edges: shapes.flatMap((pts) => pts.map((q, i) => [q, pts[(i + 1) % pts.length]] as [Pt, Pt])),
+      refs,
+      gridStep,
+    })
+  }
+
   /** Abandons whatever a single finger had started (a stroke, a corner drag, a pending tap) when a second finger lands. */
   function cancelInteractions() {
     setStroke(null)
+    setSnapHit(null)
+    disarmHold()
     tap.current = null
     if (drag) {
       if (drag.moved) setHistory((h) => ({ ...h, present: drag.before }))
@@ -273,6 +323,7 @@ export function GardenCanvas(props: Props) {
       return
     }
     settled.current = false
+    armHold(e)
     if (e.button === 1) e.preventDefault() // no browser autoscroll on middle click
     if (e.button === 1 || spaceDown) {
       e.stopPropagation()
@@ -297,13 +348,16 @@ export function GardenCanvas(props: Props) {
     }
   }
 
-  function runTap(p: Pt) {
+  function runTap(p: Pt, mods: { altKey: boolean; shiftKey: boolean }) {
     if (view === 'corners' && o) {
       const first = o.points[0]
       if (first && o.points.length >= 3 && dist(p, first) < HIT_PX * unit) {
         if (canClose(o.points)) finish(close(o))
         else setNotice('Those corners are too close together to make a shape. Spread them out.')
-      } else change((s) => addCorner(s, p))
+      } else {
+        const sn = snapTo(p, refsForNewCorner(o.points), mods)
+        change((s) => addCorner(s, sn?.point ?? p))
+      }
     } else if (view === 'place' && placing?.plantId) {
       const bed = bedAt(plan, p)
       if (!bed) setNotice(placingBed ? `Tap inside ${placingBed.name}.` : 'Tap inside a bed.')
@@ -368,6 +422,8 @@ export function GardenCanvas(props: Props) {
       return setVp(gesture(pn.view0, pn.frac0, 1, fractionOf(e)))
     }
     if (settled.current) return
+    const h = hold.current
+    if (h.timer && Math.hypot(e.clientX - h.x, e.clientY - h.y) > TAP_SLOP_PX) { window.clearTimeout(h.timer); h.timer = null } // moved: not a hold
     const tp = tap.current
     if (tp && tp.id === e.pointerId && !tp.moved && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > TAP_SLOP_PX) tp.moved = true
     const p = toPlan(e)
@@ -376,13 +432,22 @@ export function GardenCanvas(props: Props) {
       setHistory((h) => ({ ...h, present: updatePlanting(h.present, plantDrag.id, p) }))
       if (!plantDrag.moved) setPlantDrag({ ...plantDrag, moved: true })
     } else if (drag && t) {
-      setHistory((h) => ({ ...h, present: setShape(h.present, t, moveVertex(getShape(h.present, t)!, drag.index, p)) }))
+      const sn = snapTo(p, refsForDraggedCorner(o!.points, drag.index), e)
+      setSnapHit(sn)
+      setHistory((h) => ({ ...h, present: setShape(h.present, t, moveVertex(getShape(h.present, t)!, drag.index, sn?.point ?? p)) }))
       if (!drag.moved) setDrag({ ...drag, moved: true })
-    } else if ((view === 'corners' || view === 'place') && e.pointerType !== 'touch') setHover(p)
+    } else if (view === 'corners' && e.pointerType !== 'touch') {
+      const sn = snapTo(p, refsForNewCorner(o?.points ?? []), e)
+      setSnapHit(sn)
+      setHover(sn?.point ?? p) // the preview line goes to where the corner would land
+    } else if (view === 'place' && e.pointerType !== 'touch') setHover(p)
   }
 
   function onPointerUp(e: PointerEvent<SVGSVGElement>) {
     pointers.current.delete(e.pointerId)
+    const held = hold.current.active // read before it is cleared: a held touch places its point unsnapped
+    if (pointers.current.size === 0) disarmHold()
+    setSnapHit(null)
     if (pinch.current) {
       if (pointers.current.size < 2) { pinch.current = null; settled.current = true }
       if (pointers.current.size === 0) settled.current = false
@@ -402,7 +467,11 @@ export function GardenCanvas(props: Props) {
     const tp = tap.current
     if (tp && tp.id === e.pointerId) {
       tap.current = null
-      if (!tp.moved && e.type === 'pointerup') runTap(tp.p)
+      if (!tp.moved && e.type === 'pointerup') {
+        hold.current.active = held
+        runTap(tp.p, e)
+        hold.current.active = false
+      }
     }
     if (stroke) {
       const next = fromStroke(stroke, SMOOTH_PX * unit)
@@ -454,11 +523,6 @@ export function GardenCanvas(props: Props) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-
-  // Grid dots get finer as you zoom in, keeping them about 30 to 70 pixels apart.
-  let gridStep = 50
-  while (gridStep / unit > 70) gridStep /= 2
-  while (gridStep / unit < 28) gridStep *= 2
 
   const editing = view === 'select' && o ? o : null
   const closable = view === 'corners' && !!o && o.points.length >= 3
@@ -578,13 +642,13 @@ export function GardenCanvas(props: Props) {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          onPointerLeave={() => setHover(null)}
+          onPointerLeave={() => { setHover(null); setSnapHit(null) }}
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDragLeave={() => setHover(null)}
         >
           <defs>
-            <pattern id="plan-grid" width={gridStep} height={gridStep} patternUnits="userSpaceOnUse">
+            <pattern id="plan-grid" x={-gridStep / 2} y={-gridStep / 2} width={gridStep} height={gridStep} patternUnits="userSpaceOnUse">
               <circle cx={gridStep / 2} cy={gridStep / 2} r={1.4 * unit} className="grid-dot" />
             </pattern>
           </defs>
@@ -760,6 +824,14 @@ export function GardenCanvas(props: Props) {
             )
           })}
 
+          {snapHit && snapOn && (
+            <g className="snap" aria-hidden="true">
+              {snapHit.guides.map((g, i) => <line key={i} x1={g.from.x} y1={g.from.y} x2={g.to.x} y2={g.to.y} className="snap-line" />)}
+              <circle cx={snapHit.point.x} cy={snapHit.point.y} r={(snapHit.kind === 'corner' || snapHit.kind === 'edge' ? 11 : 5) * unit} className="snap-ring" />
+              <text x={snapHit.point.x} y={snapHit.point.y - 18 * unit} className="snap-label" fontSize={12 * unit}>{snapHit.label}</text>
+            </g>
+          )}
+
           {(editing || view === 'corners') && o?.points.map((p, i) => (
             <g
               key={i}
@@ -788,6 +860,14 @@ export function GardenCanvas(props: Props) {
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14" /></svg>
           </button>
           <button type="button" aria-label="Fit the whole garden" disabled={isFit(vp)} onClick={() => setVp(FIT)}>Fit</button>
+          <button
+            type="button"
+            className="snap-toggle"
+            aria-pressed={snapOn}
+            aria-keyshortcuts="S"
+            title="Snap corners to other corners and edges, to level and upright lines, to right angles and to the grid. Hold Alt or Shift (or press and hold a finger) to place a point without snapping."
+            onClick={() => setSnapOn(!snapOn)}
+          >Snap</button>
           <span className="zoom-level" aria-hidden="true">{zoomPercent(vp)}</span>
         </div>
       )}

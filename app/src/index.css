@@ -350,3 +350,11 @@ button.link { border-color: transparent; background: transparent; color: var(--a
 .zoom-controls button { min-width: 44px; padding: 0; display: grid; place-items: center; font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 .zoom-controls svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .zoom-level { text-align: center; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--canvas) 85%, transparent); border-radius: 6px; padding: 1px 4px; }
+
+/* Snapping */
+.snap { pointer-events: none; }
+.snap-line { stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.snap-ring { fill: none; stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.snap-label { fill: var(--accent); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; font-weight: 600; }
+.zoom-controls .snap-toggle { font-size: 0.82rem; }
+.zoom-controls .snap-toggle[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

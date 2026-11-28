@@ -34,7 +34,8 @@ Built as described below. Notes: the mouse wheel always zooms (a trackpad two-fi
 - **Rules:** the view is not part of undo and not saved; it resets to Fit when a garden is opened. A second finger landing cancels any in-progress stroke or corner drag. A tap that moves less than ~5 px still counts as a tap (deselect), a longer drag pans. Grid dots refine as you zoom (50 plan units at Fit; finer steps once scaled, matching the snap grid).
 - **Accessibility:** buttons are 44 px targets with labels; zoom level announced to screen readers; reduced-motion respected (no animated zoom).
 
-### B. Snapping
+### B. Snapping *(built; see `snap.ts`, the Snap button beside the zoom buttons, and the `S` key)*
+Built as described, with these differences from the first wording: alignment lines snap by distance from the line in screen pixels (10 px) instead of by 6°, because an angle swings the point by dozens of pixels far from the reference corner; and when a level or upright snap pins one direction, the other direction can still snap to a grid line, so measured lengths come out round. Not yet done: snapping plants, a right angle at the dragged corner itself, and snapping freehand strokes (that comes with shape recognition).
 - **Snaps to** (priority order): existing corners (garden outline and other beds) → points on existing edges → horizontal/vertical and right-angle alignment to the previous corner or edge → grid. The grid uses real units once scaled (10 cm / 50 cm / 1 m, or 1 in / 6 in / 1 ft, chosen by zoom), otherwise the plan grid.
 - **Applies to:** tapping corners, dragging corners, dragging an edge dot to add a corner, and straightening a recognised sketch. Not applied to plant placement.
 - **Tolerance:** ~12–14 px for corners and edges, ~6° for angles, ~8 px for the grid, all in screen pixels so they scale with zoom.
