@@ -3,7 +3,8 @@ import { AccountButton } from './components/AccountButton'
 import { BottomSheet } from './components/BottomSheet'
 import { CataloguePanel, DetailsPanel } from './components/Panels'
 import { GardenCanvas, type Method } from './drawing/GardenCanvas'
-import { EMPTY, commit, undo, type History } from './drawing/outline'
+import { commit, undo, type History } from './drawing/outline'
+import { EMPTY_PLAN, addBed, findBed, newBedId, removeBed, updateBed, type Bed, type Plan, type Target } from './drawing/plan'
 
 const DESKTOP = '(min-width: 900px)'
 
@@ -24,22 +25,50 @@ export default function App() {
   const isDesktop = useIsDesktop()
   const [sheet, setSheet] = useState<Sheet>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
-  const [history, setHistory] = useState<History>({ past: [], present: EMPTY })
+  const [history, setHistory] = useState<History<Plan>>({ past: [], present: EMPTY_PLAN })
   const [method, setMethod] = useState<Method>(null)
   const [measuring, setMeasuring] = useState(false)
+  const [target, setTarget] = useState<Target | null>(null)
 
-  const hasOutline = history.present.points.length > 0
+  const plan = history.present
   const canUndo = history.past.length > 0
+  const drawingBed = !!target && target !== 'outline' && findBed(plan, target)?.closed === false
   const doUndo = useCallback(() => {
     setHistory(undo)
     setMeasuring(false)
   }, [])
 
-  function redraw() {
+  function startOver() {
     setMeasuring(false)
-    if (hasOutline) setHistory((h) => commit(h, EMPTY))
+    setHistory((h) => commit(h, EMPTY_PLAN))
+    setTarget(null)
     setMethod(null)
+    setSheet(null)
   }
+
+  function startBed() {
+    const id = newBedId()
+    setMeasuring(false)
+    setMethod(null)
+    setHistory((h) => commit(h, addBed(h.present, id)))
+    setTarget(id)
+  }
+
+  const onBedFinished = useCallback((id: string) => {
+    setTarget(id)
+    setMethod(null)
+    if (!window.matchMedia(DESKTOP).matches) setSheet('details') // name the new bed straight away on phones
+  }, [])
+
+  const details = (
+    <DetailsPanel
+      plan={plan}
+      target={target}
+      onUpdateBed={(id, patch: Partial<Omit<Bed, 'id'>>) => setHistory((h) => commit(h, updateBed(h.present, id, patch)))}
+      onDeleteBed={(id) => { setHistory((h) => commit(h, removeBed(h.present, id))); setTarget(null) }}
+      onStartOver={startOver}
+    />
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -54,8 +83,8 @@ export default function App() {
 
   const tools = (
     <>
-      <button type="button" onClick={redraw} disabled={!hasOutline}>Start over</button>
-      <button type="button" onClick={() => setMeasuring(!measuring)} disabled={!history.present.closed} aria-pressed={measuring}>Scale</button>
+      <button type="button" onClick={startBed} disabled={!plan.outline.closed || drawingBed}>Add bed</button>
+      <button type="button" onClick={() => setMeasuring(!measuring)} disabled={!plan.outline.closed || drawingBed} aria-pressed={measuring}>Scale</button>
       <button type="button" onClick={doUndo} disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
     </>
   )
@@ -82,13 +111,16 @@ export default function App() {
           setMethod={setMethod}
           measuring={measuring}
           setMeasuring={setMeasuring}
+          target={target}
+          setTarget={setTarget}
+          onBedFinished={onBedFinished}
           tools={isDesktop && <div className="canvas-tools" role="toolbar" aria-label="Drawing tools">{tools}</div>}
         />
 
         {isDesktop && (
           <aside className="sidebar" aria-label="Details">
             <h2>Details</h2>
-            <DetailsPanel />
+            {details}
           </aside>
         )}
       </div>
@@ -97,7 +129,7 @@ export default function App() {
         <>
           {sheet && (
             <BottomSheet title={sheet === 'catalogue' ? 'Plants' : 'Details'} onClose={closeSheet}>
-              {sheet === 'catalogue' ? <CataloguePanel /> : <DetailsPanel />}
+              {sheet === 'catalogue' ? <CataloguePanel /> : details}
             </BottomSheet>
           )}
           <nav className="toolbar" aria-label="Tools">

@@ -11,6 +11,10 @@
   --grid: #b7c6b8;
   --bed-fill: rgb(47 106 82 / 0.12);
   --danger: #a8341f;
+  --sun-full: #d9a636;
+  --sun-part: #8fae5c;
+  --sun-shade: #5a7aa3;
+  --caution: #8a6410;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -32,6 +36,10 @@
     --grid: #3a4a41;
     --bed-fill: rgb(111 192 160 / 0.14);
     --danger: #f0907a;
+    --sun-full: #e6b94f;
+    --sun-part: #a5c472;
+    --sun-shade: #7f9fca;
+    --caution: #e7c35e;
     color-scheme: dark;
   }
 }
@@ -79,6 +87,24 @@ input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border
 .sidebar:last-child { border-left: 1px solid var(--line); }
 .panel { display: flex; flex-direction: column; gap: 12px; }
 .empty { color: var(--muted); margin: 0; }
+h3 { margin: 0; font-size: 1rem; }
+.panel { gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label, .choice legend { font-weight: 600; font-size: 0.9rem; }
+.choice { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+.choice legend { padding: 0; margin-bottom: 6px; }
+.choice label { position: relative; }
+.choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.choice span { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); line-height: 1.25; }
+.choice small { color: var(--muted); font-size: 0.75rem; }
+.choice .is-unknown span { border-style: dashed; color: var(--muted); }
+.choice input:checked + span { border-color: var(--accent); background: var(--bed-fill); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.choice input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.caution { margin: 0; padding: 8px 12px; border-radius: 8px; color: var(--caution); background: color-mix(in srgb, var(--caution) 12%, transparent); border: 1px solid color-mix(in srgb, var(--caution) 40%, transparent); }
+button.quiet-danger { align-self: flex-start; color: var(--danger); background: transparent; border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 
 .canvas { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
 .canvas-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; }
@@ -121,6 +147,18 @@ input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border
 .unit-toggle button[aria-pressed='true'] { background: var(--bed-fill); border-color: var(--accent); position: relative; font-weight: 600; }
 .field-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.9rem; }
 .canvas-tools button[aria-pressed='true'] { border-color: var(--accent); background: var(--bed-fill); }
+.outline-closed.is-selected { stroke-width: 3.5; }
+.plan-select .outline-closed, .plan-select .bed { cursor: pointer; }
+.plan-corners .bed, .plan-freehand .bed, .plan-choose .bed, .plan-measure .bed,
+.plan-corners .outline-closed, .plan-freehand .outline-closed, .plan-choose .outline-closed { pointer-events: none; }
+.bed polygon { stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.bed.sun-full polygon { fill: color-mix(in srgb, var(--sun-full) 30%, transparent); stroke: var(--sun-full); }
+.bed.sun-part polygon { fill: color-mix(in srgb, var(--sun-part) 30%, transparent); stroke: var(--sun-part); }
+.bed.sun-shade polygon { fill: color-mix(in srgb, var(--sun-shade) 28%, transparent); stroke: var(--sun-shade); }
+.bed.sun-unknown polygon { fill: color-mix(in srgb, var(--paper) 70%, transparent); stroke: var(--muted); stroke-dasharray: 6 5; }
+.bed.is-selected polygon { stroke: var(--accent); stroke-width: 3.5; stroke-dasharray: none; }
+.bed-label { fill: var(--fg); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; font-weight: 600; pointer-events: none; }
+.bed-label-sun { font-weight: 400; fill: var(--muted); font-size: 0.85em; }
 .mid-handle { cursor: copy; }
 .mid-handle .dot { fill: var(--accent); opacity: 0.55; }
 .mid-handle:hover .dot { opacity: 1; }

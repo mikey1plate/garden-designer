@@ -6,7 +6,7 @@ import type { Scale } from './scale'
 export type Pt = { x: number; y: number }
 // scale is absent until the gardener measures one edge; plans work without it.
 export type Outline = { points: Pt[]; closed: boolean; scale?: Scale }
-export type History = { past: Outline[]; present: Outline }
+export type History<T = Outline> = { past: T[]; present: T }
 
 export const PLAN_SIZE = 1000
 export const EMPTY: Outline = { points: [], closed: false }
@@ -73,8 +73,8 @@ export function fromStroke(stroke: Pt[], epsilon = 8): Outline | null {
   return canClose(pts) ? { points: pts, closed: true } : null
 }
 
-export const commit = (h: History, next: Outline): History => ({ past: [...h.past, h.present], present: next })
+export const commit = <T,>(h: History<T>, next: T): History<T> => ({ past: [...h.past, h.present], present: next })
 /** Records a change whose before-state was captured earlier (e.g. at the start of a drag). */
-export const commitFrom = (h: History, before: Outline, next: Outline): History => ({ past: [...h.past, before], present: next })
-export const undo = (h: History): History =>
+export const commitFrom = <T,>(h: History<T>, before: T, next: T): History<T> => ({ past: [...h.past, before], present: next })
+export const undo = <T,>(h: History<T>): History<T> =>
   h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1] } : h

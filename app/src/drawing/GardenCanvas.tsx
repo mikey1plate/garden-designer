@@ -3,21 +3,28 @@ import {
   EMPTY, PLAN_SIZE, addCorner, area, canClose, close, commit, commitFrom, dist, fromStroke, insertVertex, midpoint, moveVertex,
   type History, type Outline, type Pt,
 } from './outline'
+import {
+  SUN_LABELS, bedOutsideGarden, centroid, findBed, getShape, removeBed, setShape,
+  type Plan, type Target,
+} from './plan'
 import { METRES_PER_FOOT, formatArea, formatLength, parseLength, scaleFromEdge, type LengthUnit } from './scale'
 
 export type Method = 'corners' | 'freehand' | null
 
 type Props = {
-  history: History
-  setHistory: Dispatch<SetStateAction<History>>
+  history: History<Plan>
+  setHistory: Dispatch<SetStateAction<History<Plan>>>
   method: Method
   setMethod: (m: Method) => void
   measuring: boolean
   setMeasuring: (m: boolean) => void
+  target: Target | null
+  setTarget: (t: Target | null) => void
+  onBedFinished: (id: string) => void
   tools?: ReactNode
 }
 
-type Drag = { index: number; before: Outline; moved: boolean }
+type Drag = { index: number; before: Plan; moved: boolean }
 
 const HIT_PX = 22 // touch-sized hit radius around corners and the closing point
 const NUDGE = 5
@@ -26,7 +33,10 @@ const MIN_EDGE_PX = 56 // no add-corner dot on edges shorter than this
 const MIN_LABEL_PX = 36 // no length label on edges shorter than this
 const LABEL_OFFSET_PX = 16
 
-export function GardenCanvas({ history, setHistory, method, setMethod, measuring, setMeasuring, tools }: Props) {
+const toPoints = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ')
+
+export function GardenCanvas(props: Props) {
+  const { history, setHistory, method, setMethod, measuring, setMeasuring, target, setTarget, onBedFinished, tools } = props
   const svgRef = useRef<SVGSVGElement>(null)
   const [unit, setUnit] = useState(1) // plan units per screen pixel
   const [stroke, setStroke] = useState<Pt[] | null>(null)
@@ -38,9 +48,20 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
   const [lengthUnit, setLengthUnit] = useState<LengthUnit>('m')
   const [lengthError, setLengthError] = useState<string | null>(null)
 
-  const o = history.present
-  const view = o.closed ? (measuring ? 'measure' : 'edit') : o.points.length ? 'corners' : method ?? 'intro'
+  const plan = history.present
+  const garden = plan.outline
+  // The shape being drawn or edited: the outline until it is closed, then whatever is selected.
+  const t: Target | null = garden.closed ? (getShape(plan, target) ? target : null) : 'outline'
+  const o = getShape(plan, t)
+  const drawingBed = t !== null && t !== 'outline' && !o!.closed
+  const view = !garden.closed
+    ? garden.points.length ? 'corners' : method ?? 'intro'
+    : measuring ? 'measure'
+    : drawingBed ? (o!.points.length ? 'corners' : method ?? 'choose')
+    : 'select'
+  const drawing = view === 'corners' || view === 'freehand' || view === 'choose'
   const hasPlan = view !== 'intro'
+  const scale = garden.scale
 
   useEffect(() => {
     const svg = svgRef.current
@@ -53,29 +74,46 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
     return () => ro.disconnect()
   }, [hasPlan])
 
+  useEffect(() => {
+    if (!measuring) { setEdge(null); setLengthError(null) }
+  }, [measuring])
+
   function toPlan(e: PointerEvent): Pt {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svgRef.current!.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
 
+  /** Applies a change to the active shape as one undo step. */
+  function change(fn: (shape: Outline) => Outline) {
+    if (!t) return
+    setHistory((h) => commit(h, setShape(h.present, t, fn(getShape(h.present, t)!))))
+  }
+
+  function finish(next: Outline) {
+    change(() => next)
+    if (t === 'outline') setTarget('outline')
+    else if (t) onBedFinished(t)
+  }
+
   function cancel() {
-    if (o.points.length && !o.closed) setHistory((h) => commit(h, EMPTY))
+    if (t === 'outline') {
+      if (garden.points.length) setHistory((h) => commit(h, { ...h.present, outline: EMPTY }))
+    } else if (t) {
+      setHistory((h) => commit(h, removeBed(h.present, t)))
+      setTarget(null)
+    }
     setMethod(null)
     setStroke(null)
     setNotice(null)
   }
 
-  useEffect(() => {
-    if (!measuring) { setEdge(null); setLengthError(null) }
-  }, [measuring])
-
   function pickEdge(i: number) {
-    const unitNow = o.scale?.unit ?? lengthUnit
+    const unitNow = scale?.unit ?? lengthUnit
     setEdge(i)
     setLengthUnit(unitNow)
     setLengthError(null)
-    if (o.scale) {
-      const metres = dist(o.points[i], o.points[(i + 1) % o.points.length]) * o.scale.metresPerUnit
+    if (scale) {
+      const metres = dist(garden.points[i], garden.points[(i + 1) % garden.points.length]) * scale.metresPerUnit
       setLengthText(String(+(unitNow === 'ft' ? metres / METRES_PER_FOOT : metres).toFixed(2)))
     } else setLengthText('')
   }
@@ -85,8 +123,8 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
     if (edge === null) return
     const length = parseLength(lengthText, lengthUnit)
     if (typeof length === 'string') return setLengthError(length)
-    const a = o.points[edge], b = o.points[(edge + 1) % o.points.length]
-    setHistory((h) => commit(h, { ...h.present, scale: scaleFromEdge(a, b, length, lengthUnit) }))
+    const a = garden.points[edge], b = garden.points[(edge + 1) % garden.points.length]
+    setHistory((h) => commit(h, { ...h.present, outline: { ...h.present.outline, scale: scaleFromEdge(a, b, length, lengthUnit) } }))
     setMeasuring(false)
   }
 
@@ -94,23 +132,23 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
     if (e.button !== 0) return
     const p = toPlan(e)
     setNotice(null)
-    if (view === 'corners') {
+    if (view === 'corners' && o) {
       const first = o.points[0]
       if (first && o.points.length >= 3 && dist(p, first) < HIT_PX * unit) {
-        if (canClose(o.points)) setHistory((h) => commit(h, close(h.present)))
-        else setNotice('Those corners are too close together to make a garden. Spread them out.')
-      } else setHistory((h) => commit(h, addCorner(h.present, p)))
+        if (canClose(o.points)) finish(close(o))
+        else setNotice('Those corners are too close together to make a shape. Spread them out.')
+      } else change((s) => addCorner(s, p))
     } else if (view === 'freehand') {
       e.currentTarget.setPointerCapture(e.pointerId)
       setStroke([p])
-    }
+    } else if (view === 'select') setTarget(null)
   }
 
   function onPointerMove(e: PointerEvent<SVGSVGElement>) {
     const p = toPlan(e)
     if (stroke) setStroke([...stroke, p])
-    else if (drag) {
-      setHistory((h) => ({ ...h, present: moveVertex(h.present, drag.index, p) }))
+    else if (drag && t) {
+      setHistory((h) => ({ ...h, present: setShape(h.present, t, moveVertex(getShape(h.present, t)!, drag.index, p)) }))
       if (!drag.moved) setDrag({ ...drag, moved: true })
     } else if (view === 'corners' && e.pointerType !== 'touch') setHover(p)
   }
@@ -119,8 +157,8 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
     if (stroke) {
       const next = fromStroke(stroke, SMOOTH_PX * unit)
       setStroke(null)
-      if (next) setHistory((h) => commit(h, next))
-      else setNotice('That shape is too small to be a garden. Try a bigger loop around the edge.')
+      if (next) finish(next)
+      else setNotice('That shape is too small. Try a bigger loop around the edge.')
     }
     if (drag) {
       if (drag.moved) setHistory((h) => commitFrom(h, drag.before, h.present))
@@ -128,45 +166,60 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
     }
   }
 
-  function startDrag(e: PointerEvent, index: number, before: Outline, inserted?: Outline) {
+  function startDrag(e: PointerEvent, index: number, inserted?: Outline) {
     e.stopPropagation()
     svgRef.current!.setPointerCapture(e.pointerId)
-    if (inserted) setHistory((h) => ({ ...h, present: inserted }))
-    setDrag({ index, before, moved: !!inserted })
+    if (inserted && t) setHistory((h) => ({ ...h, present: setShape(h.present, t, inserted) }))
+    setDrag({ index, before: plan, moved: !!inserted })
+  }
+
+  function selectShape(e: PointerEvent, s: Target) {
+    if (view !== 'select') return
+    e.stopPropagation()
+    setTarget(s)
   }
 
   function onCornerKey(e: KeyboardEvent, i: number) {
     const step = e.shiftKey ? NUDGE * 4 : NUDGE
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
-    if (!d) return
+    if (!d || !o) return
     e.preventDefault()
     const p = o.points[i]
-    setHistory((h) => commit(h, moveVertex(h.present, i, { x: p.x + d[0], y: p.y + d[1] })))
+    change((s) => moveVertex(s, i, { x: p.x + d[0], y: p.y + d[1] }))
+  }
+
+  function useWholeGarden() {
+    finish({ points: garden.points, closed: true })
   }
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (view === 'measure') setMeasuring(false)
-      else if (view === 'corners' || view === 'freehand') cancel()
+      else if (drawing) cancel()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const scale = o.scale
-  const pts = o.points.map((p) => `${p.x},${p.y}`).join(' ')
-  const last = o.points[o.points.length - 1]
-  const closable = view === 'corners' && o.points.length >= 3
+  const editing = view === 'select' && o ? o : null
+  const closable = view === 'corners' && !!o && o.points.length >= 3
+  const last = o?.points[o.points.length - 1]
+  const selectedBed = t && t !== 'outline' ? findBed(plan, t) : undefined
+  const thing = t === 'outline' || !garden.closed ? 'garden' : 'bed'
 
   const instruction = {
-    corners: o.points.length === 0 ? 'Tap each corner of your garden in turn.'
-      : closable ? 'Tap the first corner to finish the shape.' : 'Tap the next corner.',
-    freehand: 'Drag around the edge of your garden, then let go.',
-    edit: o.scale ? 'Drag a corner to adjust it. Drag a small dot on an edge to add a corner.'
-      : 'Drag a corner to adjust it, or use Scale to give the drawing real measurements.',
-    measure: edge === null ? 'Tap an edge whose real length you know.' : '',
     intro: '',
+    corners: !o?.points.length ? `Tap each corner of the ${thing} in turn.`
+      : closable ? `Tap the first corner to finish the ${thing}.` : 'Tap the next corner.',
+    freehand: `Drag around the edge of the ${thing}, then let go.`,
+    choose: 'How do you want to draw this bed?',
+    measure: edge === null ? 'Tap an edge of the garden whose real length you know.' : '',
+    select: editing
+      ? selectedBed && bedOutsideGarden(selectedBed, garden)
+        ? 'Part of this bed is outside the garden outline. Drag its corners inside.'
+        : 'Drag a corner to adjust it. Drag a small dot on an edge to add a corner.'
+      : plan.beds.length ? 'Tap a bed to edit it, or add another bed.' : 'Use Add bed to draw a bed inside your garden.',
   }[view]
 
   return (
@@ -175,8 +228,17 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
         {tools}
         {view !== 'intro' && (
           <div className="canvas-status">
-            {o.scale && o.closed && <span className="plan-area">Area {formatArea(o.points, o.scale)}</span>}
+            {scale && editing && <span className="plan-area">Area {formatArea(editing.points, scale)}</span>}
             {instruction && <p role="status">{notice ?? instruction}</p>}
+            {view === 'choose' && (
+              <>
+                <button type="button" onClick={() => setMethod('corners')}>Tap corners</button>
+                <button type="button" onClick={() => setMethod('freehand')}>Sketch freehand</button>
+                {plan.beds.every((b) => b.id === t || !b.closed) && (
+                  <button type="button" onClick={useWholeGarden}>Use the whole garden</button>
+                )}
+              </>
+            )}
             {view === 'measure' && edge !== null && (
               <form className="measure-form" onSubmit={setScale} noValidate>
                 <label htmlFor="edge-length">Length of this edge</label>
@@ -201,13 +263,11 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
                 {lengthError && <p id="edge-length-error" className="field-error" role="alert">{lengthError}</p>}
               </form>
             )}
-            {view === 'measure' && <button type="button" onClick={() => setMeasuring(false)}>Cancel</button>}
             {closable && (
-              <button type="button" onClick={() => setHistory((h) => commit(h, close(h.present)))} disabled={!canClose(o.points)}>
-                Finish shape
-              </button>
+              <button type="button" onClick={() => finish(close(o!))} disabled={!canClose(o!.points)}>Finish shape</button>
             )}
-            {(view === 'corners' || view === 'freehand') && <button type="button" onClick={cancel}>Cancel</button>}
+            {view === 'measure' && <button type="button" onClick={() => setMeasuring(false)}>Cancel</button>}
+            {drawing && <button type="button" onClick={cancel}>Cancel</button>}
           </div>
         )}
       </div>
@@ -248,16 +308,38 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
           <rect width={PLAN_SIZE} height={PLAN_SIZE} className="plan-paper" />
           <rect width={PLAN_SIZE} height={PLAN_SIZE} fill="url(#plan-grid)" />
 
-          {o.closed && <polygon points={pts} className="outline outline-closed" />}
-          {!o.closed && o.points.length > 0 && <polyline points={pts} className="outline" />}
-          {view === 'corners' && last && hover && <line x1={last.x} y1={last.y} x2={hover.x} y2={hover.y} className="outline-preview" />}
-          {stroke && <polyline points={stroke.map((p) => `${p.x},${p.y}`).join(' ')} className="outline outline-stroke" />}
+          {garden.closed && (
+            <polygon
+              points={toPoints(garden.points)}
+              className={`outline outline-closed${t === 'outline' ? ' is-selected' : ''}`}
+              onPointerDown={(e) => selectShape(e, 'outline')}
+            />
+          )}
 
-          {o.closed && scale && o.points.map((p, i) => {
-            const q = o.points[(i + 1) % o.points.length]
+          {plan.beds.filter((b) => b.closed).map((b) => (
+            <g key={b.id} className={`bed sun-${b.sun}${b.id === t ? ' is-selected' : ''}`} onPointerDown={(e) => selectShape(e, b.id)}>
+              <polygon points={toPoints(b.points)} />
+            </g>
+          ))}
+          {plan.beds.filter((b) => b.closed).map((b) => {
+            const c = centroid(b.points)
+            return (
+              <text key={`n${b.id}`} x={c.x} y={c.y} className="bed-label" fontSize={13 * unit}>
+                <tspan x={c.x} dy={-0.35 * 13 * unit}>{b.name}</tspan>
+                <tspan x={c.x} dy={1.25 * 13 * unit} className="bed-label-sun">{SUN_LABELS[b.sun] === 'Unknown' ? 'Sun unknown' : SUN_LABELS[b.sun]}</tspan>
+              </text>
+            )
+          })}
+
+          {o && !o.closed && o.points.length > 0 && <polyline points={toPoints(o.points)} className="outline" />}
+          {view === 'corners' && last && hover && <line x1={last.x} y1={last.y} x2={hover.x} y2={hover.y} className="outline-preview" />}
+          {stroke && <polyline points={toPoints(stroke)} className="outline outline-stroke" />}
+
+          {scale && (editing ?? (view === 'measure' ? garden : null))?.points.map((p, i, pts) => {
+            const q = pts[(i + 1) % pts.length]
             const len = dist(p, q)
             if (len < MIN_LABEL_PX * unit) return null
-            const m = midpoint(p, q), side = Math.sign(area(o.points)) || 1
+            const m = midpoint(p, q), side = Math.sign(area(pts)) || 1
             const nx = ((q.y - p.y) * side) / len, ny = (-(q.x - p.x) * side) / len // outward unit normal
             // Mostly-vertical edges: anchor the text beside the line instead of centring it across it.
             const anchor = Math.abs(nx) > 0.6 ? (nx > 0 ? 'start' : 'end') : 'middle'
@@ -269,8 +351,8 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
             )
           })}
 
-          {view === 'measure' && o.points.map((p, i) => {
-            const q = o.points[(i + 1) % o.points.length]
+          {view === 'measure' && garden.points.map((p, i) => {
+            const q = garden.points[(i + 1) % garden.points.length]
             return (
               <line
                 key={`e${i}`}
@@ -278,7 +360,7 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
                 className={`edge-pick${edge === i ? ' edge-picked' : ''}`}
                 tabIndex={0}
                 role="button"
-                aria-label={`Edge ${i + 1} of ${o.points.length}`}
+                aria-label={`Edge ${i + 1} of ${garden.points.length}`}
                 aria-pressed={edge === i}
                 onPointerDown={(e) => { e.stopPropagation(); pickEdge(i) }}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickEdge(i))}
@@ -286,29 +368,29 @@ export function GardenCanvas({ history, setHistory, method, setMethod, measuring
             )
           })}
 
-          {view === 'edit' && o.points.map((p, i) => {
-            const q = o.points[(i + 1) % o.points.length]
+          {editing && editing.points.map((p, i) => {
+            const q = editing.points[(i + 1) % editing.points.length]
             if (dist(p, q) < MIN_EDGE_PX * unit) return null
             const m = midpoint(p, q)
             return (
-              <g key={`m${i}`} className="mid-handle" onPointerDown={(e) => startDrag(e, i + 1, o, insertVertex(o, i, m))}>
+              <g key={`m${i}`} className="mid-handle" onPointerDown={(e) => startDrag(e, i + 1, insertVertex(editing, i, m))}>
                 <circle cx={m.x} cy={m.y} r={HIT_PX * unit} className="hit" />
                 <circle cx={m.x} cy={m.y} r={4 * unit} className="dot" />
               </g>
             )
           })}
 
-          {o.points.map((p, i) => (
+          {(editing || view === 'corners') && o?.points.map((p, i) => (
             <g
               key={i}
               className={`corner${closable && i === 0 ? ' corner-close' : ''}`}
-              tabIndex={view === 'edit' ? 0 : -1}
-              role={view === 'edit' ? 'button' : undefined}
-              aria-label={view === 'edit' ? `Corner ${i + 1} of ${o.points.length}. Use the arrow keys to move it.` : undefined}
-              onKeyDown={(e) => view === 'edit' && onCornerKey(e, i)}
-              onPointerDown={view === 'edit' ? (e) => startDrag(e, i, o) : undefined}
+              tabIndex={editing ? 0 : -1}
+              role={editing ? 'button' : undefined}
+              aria-label={editing ? `Corner ${i + 1} of ${o.points.length}. Use the arrow keys to move it.` : undefined}
+              onKeyDown={(e) => editing && onCornerKey(e, i)}
+              onPointerDown={editing ? (e) => startDrag(e, i) : undefined}
             >
-              {view === 'edit' && <circle cx={p.x} cy={p.y} r={HIT_PX * unit} className="hit" />}
+              {editing && <circle cx={p.x} cy={p.y} r={HIT_PX * unit} className="hit" />}
               {closable && i === 0 && <circle cx={p.x} cy={p.y} r={14 * unit} className="close-ring" />}
               <circle cx={p.x} cy={p.y} r={7 * unit} className="dot" />
             </g>

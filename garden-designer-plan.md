@@ -20,7 +20,7 @@ The repo holds only `garden-designer-brief.md`. The brief defines a scaled, top-
 2. **Draw**: freehand or tap-corners outline, edge editing, undo. *(Done.)*
    - **Shape presets (added requirement, to build):** a third drawing option alongside tap corners and freehand. Rectangle/square (drag corner to corner), circle/oval (drag out an ellipse, stored as a smooth many-cornered polygon), and templates such as an L-shape and a corner wedge (drop in, then drag corners to fit). Every shape becomes the same editable outline, so corner dragging, adding corners and undo work on it unchanged.
 3. **Scale**: pick an edge, enter ft/m; unscaled plans still work. *(Done: stored as metres per plan unit, so moving corners keeps the scale.)*
-4. **Beds**: named beds inside the outline; sun, soil, drainage each with an "unknown" option.
+4. **Beds**: named beds inside the outline; sun, soil, drainage each with an "unknown" option. *(Done: draw by corners, freehand or "use the whole garden"; beds coloured by sunlight; Start over moved to the garden outline details.)*
 5. **Catalogue**: plant schema (names, type, sun/soil/moisture, height/spread/spacing, bloom, colour, illustration, source); ~20-30 seeded plants; instant search + type filters.
 6. **Placement**: drag from sidebar (desktop); **+** in bed, then bottom sheet, then tap spot (phone and mouse); top-down footprint at mature spread; tap shows illustration.
 7. **Warnings engine**: pure TS rules returning warning/caution/pending with a message and a suggested action (shade plants, etc.). Rechecks when a plant moves or a bed changes. Cases: light, room (bed edge and neighbours), soil/drainage, missing measurement.
