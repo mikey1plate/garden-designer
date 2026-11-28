@@ -21,7 +21,8 @@ Gardens save automatically on the device, so the app works without a backend.
 3. Under Authentication, keep email sign-in on and add your app's address (for example `http://localhost:5173`) to the allowed redirect URLs.
 4. Copy `app/.env.example` to `app/.env.local` and fill in the project URL and anon key.
 
-5. Sign-in uses a 6-digit code typed into the app, which works on phones where email links often get used up before you tap them. In **Authentication → Emails → Templates**, edit **both** the **Magic Link** and **Confirm signup** templates (a first-time sign-in uses Confirm signup) and replace the body with:
+5. **Email and password (default).** Under **Authentication → Sign In / Providers → Email**, turn **off** "Confirm email" so creating an account signs you in straight away without sending any email. With it off, a forgotten password can't be reset and addresses aren't verified, so turn it back on, with your own email sender, before real users arrive.
+6. **Emailed code (optional second way to sign in).** It uses a 6-digit code typed into the app, which works on phones where email links often get used up before you tap them. In **Authentication → Emails → Templates**, edit **both** the **Magic Link** and **Confirm signup** templates (a first-time sign-in uses Confirm signup) and replace the body with:
 
 ```html
 <h2>Your Garden Designer sign-in code</h2>

@@ -338,3 +338,5 @@ button.danger { background: var(--danger); border-color: var(--danger); color: v
 .account-code input::placeholder { letter-spacing: 0; }
 .account-code input[aria-invalid='true'] { border-color: var(--danger); }
 .field-error-inline { color: var(--danger); }
+.account-password input { width: 170px; }
+button.link { border-color: transparent; background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; padding: 0 8px; }
