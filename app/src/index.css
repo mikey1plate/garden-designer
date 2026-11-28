@@ -7,7 +7,7 @@
   --accent: #2f6a52;
   --on-accent: #ffffff;
   --canvas: #e3eadf;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.5;
   color: var(--fg);
