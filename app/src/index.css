@@ -10,6 +10,7 @@
   --paper: #f4f7f1;
   --grid: #b7c6b8;
   --bed-fill: rgb(47 106 82 / 0.12);
+  --danger: #a8341f;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -30,6 +31,7 @@
     --paper: #1b2520;
     --grid: #3a4a41;
     --bed-fill: rgb(111 192 160 / 0.14);
+    --danger: #f0907a;
     color-scheme: dark;
   }
 }
@@ -100,6 +102,25 @@ input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border
 .corner:focus-visible .dot { fill: var(--accent); stroke-width: 3; }
 .corner-close .dot { fill: var(--accent); }
 .close-ring { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: 0.6; }
+.edge-label { fill: var(--fg); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; dominant-baseline: middle; font-variant-numeric: tabular-nums; font-weight: 600; pointer-events: none; }
+.edge-pick { stroke: var(--accent); stroke-opacity: 0.18; stroke-width: 18px; stroke-linecap: round; vector-effect: non-scaling-stroke; cursor: pointer; }
+.edge-pick:hover { stroke-opacity: 0.35; }
+.edge-pick:focus { outline: none; }
+.edge-pick:focus-visible { stroke-opacity: 0.45; }
+.edge-picked, .edge-picked:hover { stroke-opacity: 0.6; }
+.plan-measure .corner { pointer-events: none; }
+.plan-area { font-weight: 600; font-variant-numeric: tabular-nums; padding: 4px 10px; border-radius: 999px; background: var(--bed-fill); white-space: nowrap; }
+.measure-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.measure-form label { font-weight: 600; }
+.measure-form input { width: 7.5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.measure-form input[aria-invalid='true'] { border-color: var(--danger); }
+.unit-toggle { display: inline-flex; }
+.unit-toggle button { border-radius: 0; }
+.unit-toggle button:first-child { border-radius: 8px 0 0 8px; }
+.unit-toggle button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.unit-toggle button[aria-pressed='true'] { background: var(--bed-fill); border-color: var(--accent); position: relative; font-weight: 600; }
+.field-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.9rem; }
+.canvas-tools button[aria-pressed='true'] { border-color: var(--accent); background: var(--bed-fill); }
 .mid-handle { cursor: copy; }
 .mid-handle .dot { fill: var(--accent); opacity: 0.55; }
 .mid-handle:hover .dot { opacity: 1; }

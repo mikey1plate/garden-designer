@@ -1,8 +1,11 @@
 // Garden outline geometry and undo history. Points live in a fixed 1000x1000 plan space so a
 // plan looks the same on every screen; real-world units arrive with the scale step.
 
+import type { Scale } from './scale'
+
 export type Pt = { x: number; y: number }
-export type Outline = { points: Pt[]; closed: boolean }
+// scale is absent until the gardener measures one edge; plans work without it.
+export type Outline = { points: Pt[]; closed: boolean; scale?: Scale }
 export type History = { past: Outline[]; present: Outline }
 
 export const PLAN_SIZE = 1000
@@ -30,7 +33,7 @@ export const MIN_AREA = 400
 
 export const canClose = (points: Pt[]) => points.length >= 3 && Math.abs(area(points)) >= MIN_AREA
 
-export const addCorner = (o: Outline, p: Pt): Outline => ({ points: [...o.points, clampToPlan(p)], closed: false })
+export const addCorner = (o: Outline, p: Pt): Outline => ({ ...o, points: [...o.points, clampToPlan(p)], closed: false })
 export const close = (o: Outline): Outline => ({ ...o, closed: true })
 export const moveVertex = (o: Outline, i: number, p: Pt): Outline => ({
   ...o,

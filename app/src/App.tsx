@@ -26,12 +26,17 @@ export default function App() {
   const closeSheet = useCallback(() => setSheet(null), [])
   const [history, setHistory] = useState<History>({ past: [], present: EMPTY })
   const [method, setMethod] = useState<Method>(null)
+  const [measuring, setMeasuring] = useState(false)
 
   const hasOutline = history.present.points.length > 0
   const canUndo = history.past.length > 0
-  const doUndo = useCallback(() => setHistory(undo), [])
+  const doUndo = useCallback(() => {
+    setHistory(undo)
+    setMeasuring(false)
+  }, [])
 
   function redraw() {
+    setMeasuring(false)
     if (hasOutline) setHistory((h) => commit(h, EMPTY))
     setMethod(null)
   }
@@ -50,7 +55,7 @@ export default function App() {
   const tools = (
     <>
       <button type="button" onClick={redraw} disabled={!hasOutline}>Start over</button>
-      <button type="button" disabled title="Coming next: give the drawing a real size">Scale</button>
+      <button type="button" onClick={() => setMeasuring(!measuring)} disabled={!history.present.closed} aria-pressed={measuring}>Scale</button>
       <button type="button" onClick={doUndo} disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
     </>
   )
@@ -75,6 +80,8 @@ export default function App() {
           setHistory={setHistory}
           method={method}
           setMethod={setMethod}
+          measuring={measuring}
+          setMeasuring={setMeasuring}
           tools={isDesktop && <div className="canvas-tools" role="toolbar" aria-label="Drawing tools">{tools}</div>}
         />
 

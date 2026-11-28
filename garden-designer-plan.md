@@ -17,8 +17,9 @@ The repo holds only `garden-designer-brief.md`. The brief defines a scaled, top-
 
 ## Phase 1 rollout (steps, each demoable)
 1. **Scaffold**: Vite + React + TS, Supabase project, auth, responsive shell (desktop sidebar / phone bottom sheet), CI.
-2. **Draw**: freehand or tap-corners outline, edge editing, undo.
-3. **Scale**: pick an edge, enter ft/m; unscaled plans still work; store everything in real units once scaled.
+2. **Draw**: freehand or tap-corners outline, edge editing, undo. *(Done.)*
+   - **Shape presets (added requirement, to build):** a third drawing option alongside tap corners and freehand. Rectangle/square (drag corner to corner), circle/oval (drag out an ellipse, stored as a smooth many-cornered polygon), and templates such as an L-shape and a corner wedge (drop in, then drag corners to fit). Every shape becomes the same editable outline, so corner dragging, adding corners and undo work on it unchanged.
+3. **Scale**: pick an edge, enter ft/m; unscaled plans still work. *(Done: stored as metres per plan unit, so moving corners keeps the scale.)*
 4. **Beds**: named beds inside the outline; sun, soil, drainage each with an "unknown" option.
 5. **Catalogue**: plant schema (names, type, sun/soil/moisture, height/spread/spacing, bloom, colour, illustration, source); ~20-30 seeded plants; instant search + type filters.
 6. **Placement**: drag from sidebar (desktop); **+** in bed, then bottom sheet, then tap spot (phone and mouse); top-down footprint at mature spread; tap shows illustration.
