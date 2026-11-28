@@ -21,6 +21,17 @@ Gardens save automatically on the device, so the app works without a backend.
 3. Under Authentication, keep email sign-in on and add your app's address (for example `http://localhost:5173`) to the allowed redirect URLs.
 4. Copy `app/.env.example` to `app/.env.local` and fill in the project URL and anon key.
 
+5. Sign-in uses a 6-digit code typed into the app, which works on phones where email links often get used up before you tap them. In **Authentication → Emails → Templates**, edit **both** the **Magic Link** and **Confirm signup** templates (a first-time sign-in uses Confirm signup) and replace the body with:
+
+```html
+<h2>Your Garden Designer sign-in code</h2>
+<p>Enter this code in the app:</p>
+<p style="font-size:24px;letter-spacing:4px"><strong>{{ .Token }}</strong></p>
+<p>It expires in one hour. If you didn't ask for it, you can ignore this email.</p>
+```
+
+Leaving out `{{ .ConfirmationURL }}` means there is no link for a mail app to open in advance. The code length and lifetime are set under **Authentication → Providers → Email** (the app accepts 6 to 10 digits).
+
 Signed-in gardeners get their gardens on every device. When the same garden was edited in two places, the most recent edit wins.
 
 Checks: `npm run lint`, `npm test`, `npm run build` (also run in CI on every push).
