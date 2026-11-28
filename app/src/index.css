@@ -7,6 +7,9 @@
   --accent: #2f6a52;
   --on-accent: #ffffff;
   --canvas: #e3eadf;
+  --paper: #f4f7f1;
+  --grid: #b7c6b8;
+  --bed-fill: rgb(47 106 82 / 0.12);
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -24,6 +27,9 @@
     --accent: #6fc0a0;
     --on-accent: #0f1f18;
     --canvas: #16201b;
+    --paper: #1b2520;
+    --grid: #3a4a41;
+    --bed-fill: rgb(111 192 160 / 0.14);
     color-scheme: dark;
   }
 }
@@ -72,10 +78,39 @@ input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border
 .panel { display: flex; flex-direction: column; gap: 12px; }
 .empty { color: var(--muted); margin: 0; }
 
-.canvas { flex: 1; min-width: 0; display: grid; place-items: center; background: var(--canvas); padding: 16px; }
-.first-run { max-width: 36ch; text-align: center; display: flex; flex-direction: column; gap: 10px; }
-.first-run p { margin: 0; color: var(--muted); }
-.first-run-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.canvas { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
+.canvas-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; }
+.canvas-bar:empty { display: none; }
+.canvas-tools { display: flex; gap: 6px; }
+.canvas-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.canvas-status p { margin: 0; flex: 1; min-width: 16ch; color: var(--fg); }
+.plan { flex: 1; min-height: 0; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.plan-corners { cursor: crosshair; }
+.plan-freehand { cursor: crosshair; }
+.plan-paper { fill: var(--paper); }
+.grid-dot { fill: var(--grid); }
+.outline { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.outline-closed { fill: var(--bed-fill); }
+.outline-stroke { stroke-width: 2; opacity: 0.8; }
+.outline-preview { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 6; vector-effect: non-scaling-stroke; opacity: 0.7; }
+.corner .dot { fill: var(--paper); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.corner .hit, .mid-handle .hit { fill: transparent; }
+.corner[role='button'] { cursor: grab; }
+.corner:focus { outline: none; }
+.corner:focus-visible .dot { fill: var(--accent); stroke-width: 3; }
+.corner-close .dot { fill: var(--accent); }
+.close-ring { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: 0.6; }
+.mid-handle { cursor: copy; }
+.mid-handle .dot { fill: var(--accent); opacity: 0.55; }
+.mid-handle:hover .dot { opacity: 1; }
+
+.first-run { margin: auto; padding: 24px 16px; max-width: 38ch; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.first-run h2 { font-size: 1.35rem; text-wrap: balance; }
+.first-run p { margin: 0 0 6px; color: var(--muted); }
+.first-run-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.first-run-actions.secondary { margin-top: 10px; }
+.first-run-actions.secondary button { border-color: transparent; background: transparent; color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 
 .toolbar {
   position: relative; z-index: 11; /* stays above the bottom sheet so tools remain reachable */
@@ -84,8 +119,8 @@ input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
-.toolbar button { flex: 1; padding: 0 6px; }
-.toolbar .add { flex: 0 0 52px; background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-size: 1.4rem; }
+.toolbar button { flex: 1; padding: 0 4px; font-size: 0.9rem; }
+.toolbar .add { flex: 0 0 52px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .toolbar button[aria-pressed='true']:not(.add) { border-color: var(--accent); }
 
 .sheet {
@@ -98,3 +133,5 @@ input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border
   display: flex; flex-direction: column; gap: 12px;
 }
 .sheet-header { display: flex; align-items: center; justify-content: space-between; }
+
+::selection { background: var(--bed-fill); color: var(--fg); }

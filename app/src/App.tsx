@@ -1,7 +1,9 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AccountButton } from './components/AccountButton'
 import { BottomSheet } from './components/BottomSheet'
 import { CataloguePanel, DetailsPanel } from './components/Panels'
+import { GardenCanvas, type Method } from './drawing/GardenCanvas'
+import { EMPTY, commit, undo, type History } from './drawing/outline'
 
 const DESKTOP = '(min-width: 900px)'
 
@@ -22,6 +24,36 @@ export default function App() {
   const isDesktop = useIsDesktop()
   const [sheet, setSheet] = useState<Sheet>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
+  const [history, setHistory] = useState<History>({ past: [], present: EMPTY })
+  const [method, setMethod] = useState<Method>(null)
+
+  const hasOutline = history.present.points.length > 0
+  const canUndo = history.past.length > 0
+  const doUndo = useCallback(() => setHistory(undo), [])
+
+  function redraw() {
+    if (hasOutline) setHistory((h) => commit(h, EMPTY))
+    setMethod(null)
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault()
+        doUndo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [doUndo])
+
+  const tools = (
+    <>
+      <button type="button" onClick={redraw} disabled={!hasOutline}>Start over</button>
+      <button type="button" disabled title="Coming next: give the drawing a real size">Scale</button>
+      <button type="button" onClick={doUndo} disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
+    </>
+  )
 
   return (
     <div className="app">
@@ -38,16 +70,13 @@ export default function App() {
           </aside>
         )}
 
-        <main className="canvas">
-          <div className="first-run">
-            <h2>Draw your garden</h2>
-            <p>Sketch the outline with a finger or mouse, or tap each corner and close the shape.</p>
-            <div className="first-run-actions">
-              <button type="button" disabled>Open the sample garden</button>
-              <button type="button" disabled>My projects</button>
-            </div>
-          </div>
-        </main>
+        <GardenCanvas
+          history={history}
+          setHistory={setHistory}
+          method={method}
+          setMethod={setMethod}
+          tools={isDesktop && <div className="canvas-tools" role="toolbar" aria-label="Drawing tools">{tools}</div>}
+        />
 
         {isDesktop && (
           <aside className="sidebar" aria-label="Details">
@@ -65,11 +94,11 @@ export default function App() {
             </BottomSheet>
           )}
           <nav className="toolbar" aria-label="Tools">
-            <button type="button" disabled>Draw</button>
-            <button type="button" disabled>Scale</button>
-            <button type="button" disabled>Undo</button>
+            {tools}
             <button type="button" onClick={() => setSheet('details')} aria-pressed={sheet === 'details'}>Details</button>
-            <button type="button" className="add" onClick={() => setSheet('catalogue')} aria-pressed={sheet === 'catalogue'} aria-label="Add a plant">+</button>
+            <button type="button" className="add" onClick={() => setSheet('catalogue')} aria-pressed={sheet === 'catalogue'} aria-label="Add a plant">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+            </button>
           </nav>
         </>
       )}
