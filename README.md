@@ -36,3 +36,28 @@ Leaving out `{{ .ConfirmationURL }}` means there is no link for a mail app to op
 Signed-in gardeners get their gardens on every device. When the same garden was edited in two places, the most recent edit wins.
 
 Checks: `npm run lint`, `npm test`, `npm run build` (also run in CI on every push).
+
+## Plant sizes
+
+Each plant is drawn at its mature spread, so a rose bush is much bigger than a pansy. Before you measure your garden, plants are drawn at an assumed 15 m across the plan, as dashed outlines marked as estimates; after you add one measurement with **Scale**, they are drawn at real size.
+
+Each plant's size says where it came from: a reference, a plant database, draft values, or an estimate from height and growth habit. The starter values are drafts. To replace them with data from a plant database:
+
+1. Get a free token at [trefle.io](https://trefle.io).
+2. From the `app` folder, run it with the token (macOS / Linux):
+
+```bash
+TREFLE_TOKEN=your-token npm run fetch-sizes
+```
+
+On Windows PowerShell:
+
+```bash
+$env:TREFLE_TOKEN="your-token"; npm run fetch-sizes
+```
+
+3. It prints which plants it found, which had no match and which had no size, and writes `app/src/catalogue/sizes.generated.ts`. The token stays on your computer; the app never calls Trefle.
+
+Trefle gives species-level heights, and I found no documented spread field, so spreads mostly stay as drafts or estimates. This has not been run against the live service yet, so check a few results by hand.
+
+Plant size data from [Trefle](https://trefle.io), licensed [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -103,6 +103,15 @@ export function pointInPolygon(p: Pt, poly: Pt[]) {
   return inside
 }
 
-/** True when any corner of the bed lies outside the garden outline. */
+function onBoundary(p: Pt, poly: Pt[]) {
+  return poly.some((a, i) => {
+    const b = poly[(i + 1) % poly.length]
+    const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)) < 0.5 // half a plan unit: a corner snapped onto the outline
+  })
+}
+
+/** True when any corner of the bed lies outside the garden outline; a corner on the outline is inside. */
 export const bedOutsideGarden = (bed: Bed, outline: Outline) =>
-  outline.closed && bed.closed && bed.points.some((p) => !pointInPolygon(p, outline.points))
+  outline.closed && bed.closed && bed.points.some((p) => !pointInPolygon(p, outline.points) && !onBoundary(p, outline.points))

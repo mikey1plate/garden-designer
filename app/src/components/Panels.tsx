@@ -9,6 +9,7 @@ import { formatArea, formatLength } from '../drawing/scale'
 import { PlantSketch } from '../catalogue/CataloguePanel'
 import { PLANTS } from '../catalogue/plants'
 import { TYPE_LABELS, formatSize } from '../catalogue/search'
+import { sizeSourceLabel } from '../catalogue/size'
 import { checkPlanting, type Concern } from '../checks/concerns'
 import { ConcernList } from '../checks/ConcernList'
 
@@ -50,9 +51,11 @@ export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOv
           <dt>Bed</dt><dd>{bedAt(plan, planting)?.name ?? 'Not in a bed'}</dd>
           <dt>Type</dt><dd>{TYPE_LABELS[plant.type]}</dd>
           <dt>Mature spread</dt><dd>{formatSize(plant.spreadCm, unit)}</dd>
+          <dt>Shown</dt><dd>{formatSize([plant.spreadCm[1], plant.spreadCm[1]], unit)} across{garden.scale ? '' : ' (estimate)'}</dd>
           <dt>Mature height</dt><dd>{formatSize(plant.heightCm, unit)}</dd>
         </dl>
-        {!garden.scale && <p className="empty">Add a measurement with Scale to see this plant at its real mature size.</p>}
+        <p className="source">{sizeSourceLabel(plant)}</p>
+        {!garden.scale && <p className="empty">Sizes are estimates until you add a measurement with Scale.</p>}
         <div className="row-actions">
           <button type="button" onClick={() => onChooseAnother(planting.id)}>Choose another plant</button>
           <button type="button" className="quiet-danger" onClick={() => onRemovePlanting(planting.id)}>Remove</button>

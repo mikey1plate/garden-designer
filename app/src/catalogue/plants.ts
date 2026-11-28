@@ -3,6 +3,8 @@
 // shortcut: bundled with the app; move to Supabase with an IndexedDB cache once the catalogue grows.
 
 import type { Drainage, Soil, Sun } from '../drawing/plan'
+import { GENERATED_SIZES } from './sizes.generated'
+import { resolveSize, type Range, type SizeSource } from './size'
 
 export type PlantType = 'perennial' | 'shrub' | 'grass' | 'herb' | 'vegetable'
 export type Light = Exclude<Sun, 'unknown'>
@@ -20,8 +22,11 @@ export type Plant = {
   soils: SoilType[]
   drainage: DrainageType[]
   moisture: Moisture
-  heightCm: [number, number]
-  spreadCm: [number, number]
+  heightCm: Range
+  spreadCm: Range
+  /** Where the sizes came from; see size.ts. */
+  sizeSource: SizeSource
+  sizeNote?: string
   spacingCm?: number
   bloom?: { months: [number, number]; colour: string; swatch: string }
   foliage: string
@@ -33,7 +38,16 @@ export type Plant = {
 // Draft values typical of the species or cultivar, entered before a reference check.
 const DRAFT = 'Draft: typical values from general horticultural knowledge. Not yet checked against a reference.'
 
-const p = (plant: Omit<Plant, 'source' | 'verified'>): Plant => ({ ...plant, source: DRAFT, verified: false })
+// What is written for each plant. Sizes may be left out (they are then found or estimated) or marked as
+// checked by hand against a reference with `sizeSource: 'reference'`.
+type RawPlant = Omit<Plant, 'source' | 'verified' | 'heightCm' | 'spreadCm' | 'sizeSource' | 'sizeNote'> & {
+  heightCm?: Range
+  spreadCm?: Range
+  sizeSource?: 'reference'
+  sizeNote?: string
+}
+
+const p = (plant: RawPlant): Plant => ({ ...plant, ...resolveSize(plant, GENERATED_SIZES[plant.id]), source: DRAFT, verified: false })
 
 export const PLANTS: Plant[] = [
   p({ id: 'echinacea-magnus', commonName: 'Purple coneflower', botanicalName: 'Echinacea purpurea', cultivar: 'Magnus', type: 'perennial',

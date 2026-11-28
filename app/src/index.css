@@ -358,3 +358,7 @@ button.link { border-color: transparent; background: transparent; color: var(--a
 .snap-label { fill: var(--accent); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; font-weight: 600; }
 .zoom-controls .snap-toggle { font-size: 0.82rem; }
 .zoom-controls .snap-toggle[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+/* Plant sizes */
+.footprint .hit { fill: transparent; }
+.size-source { color: var(--muted); font-weight: 400 !important; }

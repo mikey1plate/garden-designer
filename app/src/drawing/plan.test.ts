@@ -40,6 +40,15 @@ describe('geometry', () => {
     expect(bedOutsideGarden(inside.beds[0], garden.outline)).toBe(false)
     expect(bedOutsideGarden(outside.beds[0], garden.outline)).toBe(true)
   })
+
+  it('counts corners lying on the outline as inside, as with a bed that is the whole garden', () => {
+    const whole = addBed(garden, 'w', square, true).beds[0]
+    expect(bedOutsideGarden(whole, garden.outline)).toBe(false)
+    const touching = addBed(garden, 't', [{ x: 100, y: 300 }, { x: 250, y: 100 }, { x: 250, y: 300 }], true).beds[0] // a corner on the left edge, one on the top edge
+    expect(bedOutsideGarden(touching, garden.outline)).toBe(false)
+    const justOut = addBed(garden, 'o', [{ x: 98, y: 300 }, { x: 250, y: 300 }, { x: 250, y: 400 }], true).beds[0]
+    expect(bedOutsideGarden(justOut, garden.outline)).toBe(true)
+  })
 })
 
 describe('plantings', () => {

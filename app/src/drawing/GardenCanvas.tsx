@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
 import { PLANTS, type Plant } from '../catalogue/plants'
+import { ASSUMED_METRES_PER_UNIT, footprintRadius } from '../catalogue/size'
 import { checkPlanting, worstLevel, type Concern } from '../checks/concerns'
 import { ConcernIcon } from '../checks/ConcernList'
 import {
@@ -52,7 +53,7 @@ const SMOOTH_PX = 12 // freehand wobble smaller than this on screen is ignored
 const MIN_EDGE_PX = 56 // no add-corner dot on edges shorter than this
 const MIN_LABEL_PX = 36 // no length label on edges shorter than this
 const LABEL_OFFSET_PX = 16
-const UNSCALED_FOOTPRINT_PX = 10 // marker size until a measurement gives plants their real size
+const MIN_HIT_PX = 12 // a tiny plant is still easy to tap and drag; its drawn size stays true
 const TAP_SLOP_PX = 8 // a touch that moves further than this is a drag, not a tap
 const MID: Frac = { x: 0.5, y: 0.5 }
 const HOLD_MS = 400 // pressing and holding a finger this long places a point without snapping
@@ -116,9 +117,9 @@ export function GardenCanvas(props: Props) {
   const selConcerns = selectedPlanting ? concerns.get(selectedPlanting.id) ?? [] : []
   const topConcern = selConcerns[0]
 
-  /** Mature spread as a radius in plan units, or a fixed marker until the plan has a scale. */
+  /** Mature spread as a radius in plan units. Before the plan has a measurement an assumed scale keeps plants in proportion. */
   function radius(plant: Plant, which: 0 | 1 = 1) {
-    return scale ? plant.spreadCm[which] / 200 / scale.metresPerUnit : UNSCALED_FOOTPRINT_PX * unit
+    return footprintRadius(plant, scale?.metresPerUnit ?? ASSUMED_METRES_PER_UNIT, which)
   }
 
   useEffect(() => {
@@ -684,8 +685,9 @@ export function GardenCanvas(props: Props) {
                 onPointerDown={(e) => startPlantDrag(e, pl.id)}
                 onKeyDown={(e) => onPlantingKey(e, pl)}
               >
+                <circle cx={pl.x} cy={pl.y} r={Math.max(radius(plant), MIN_HIT_PX * unit)} className="hit" />
                 <circle cx={pl.x} cy={pl.y} r={radius(plant)} className="spread" />
-                {scale && plant.spreadCm[0] < plant.spreadCm[1] && <circle cx={pl.x} cy={pl.y} r={radius(plant, 0)} className="spread-min" />}
+                {plant.spreadCm[0] < plant.spreadCm[1] && <circle cx={pl.x} cy={pl.y} r={radius(plant, 0)} className="spread-min" />}
                 <circle cx={pl.x} cy={pl.y} r={2.5 * unit} className="stem" />
               </g>
             ))}

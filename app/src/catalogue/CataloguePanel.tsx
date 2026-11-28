@@ -3,6 +3,7 @@ import { DRAINAGE_PHRASE, suitsBed } from '../checks/concerns'
 import { DRAINAGE_LABELS, SOIL_LABELS, SUN_LABELS, type Bed } from '../drawing/plan'
 import type { LengthUnit } from '../drawing/scale'
 import { PLANTS, type Plant, type PlantType } from './plants'
+import { sizeSourceLabel } from './size'
 import { TYPE_FILTERS, TYPE_LABELS, formatMonths, formatSize, searchPlants } from './search'
 
 const MOISTURE_LABELS = { dry: 'Dry', average: 'Average', moist: 'Moist' }
@@ -112,6 +113,7 @@ function Specimen({ plant: p, unit, onBack, onPlace }: { plant: Plant; unit: Len
         <dt>Moisture</dt><dd>{MOISTURE_LABELS[p.moisture]}</dd>
         <dt>Height</dt><dd>{formatSize(p.heightCm, unit)}</dd>
         <dt>Spread</dt><dd>{formatSize(p.spreadCm, unit)}</dd>
+        <dt>Size</dt><dd className="size-source">{sizeSourceLabel(p).replace(/^Size: /, '')}</dd>
         {p.spacingCm && <><dt>Spacing</dt><dd>{formatSize([p.spacingCm, p.spacingCm], unit)} apart</dd></>}
         {p.bloom && <><dt>Bloom</dt><dd><span className="swatch" style={{ background: p.bloom.swatch }} aria-hidden="true" />{formatMonths(p.bloom.months)}, {p.bloom.colour.toLowerCase()}</dd></>}
         <dt>Foliage</dt><dd>{p.foliage}</dd>
