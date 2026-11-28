@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type DragEvent, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
 import { PLANTS, type Plant } from '../catalogue/plants'
+import { checkPlanting, worstLevel, type Concern } from '../checks/concerns'
+import { ConcernIcon } from '../checks/ConcernList'
 import {
   EMPTY, PLAN_SIZE, addCorner, area, canClose, close, commit, commitFrom, dist, fromStroke, insertVertex, midpoint, moveVertex,
   type History, type Outline, type Pt,
@@ -13,7 +15,7 @@ import { METRES_PER_FOOT, formatArea, formatLength, parseLength, scaleFromEdge, 
 
 export type Method = 'corners' | 'freehand' | null
 /** Placing a plant: choosing one (no plantId yet), tapping its spot, or swapping an existing planting. */
-export type Placing = { bedId?: string; plantId?: string; replaceId?: string }
+export type Placing = { bedId?: string; plantId?: string; replaceId?: string; suitedTo?: string }
 
 type Props = {
   history: History<Plan>
@@ -29,6 +31,7 @@ type Props = {
   setPlacing: (p: Placing | null) => void
   onAddPlant: (bedId: string) => void
   onChooseAnother: (plantingId: string) => void
+  onConcernAction: (plantingId: string, c: Concern) => void
   dragPlantId: string | null
   tools?: ReactNode
 }
@@ -49,7 +52,7 @@ const toPoints = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ')
 
 export function GardenCanvas(props: Props) {
   const { history, setHistory, method, setMethod, measuring, setMeasuring, target, setTarget, onBedFinished, tools } = props
-  const { placing, setPlacing, onAddPlant, onChooseAnother, dragPlantId } = props
+  const { placing, setPlacing, onAddPlant, onChooseAnother, onConcernAction, dragPlantId } = props
   const svgRef = useRef<SVGSVGElement>(null)
   const [unit, setUnit] = useState(1) // plan units per screen pixel
   const [stroke, setStroke] = useState<Pt[] | null>(null)
@@ -80,6 +83,10 @@ export function GardenCanvas(props: Props) {
   const selectedPlanting = target ? findPlanting(plan, target) : undefined
   const placingPlant = placing?.plantId ? plantById(placing.plantId) : undefined
   const placingBed = placing?.bedId ? findBed(plan, placing.bedId) : undefined
+  // Rechecked on every change, so moving a plant or editing a bed updates the feedback immediately.
+  const concerns = useMemo(() => new Map(plan.plantings.map((pl) => [pl.id, checkPlanting(plan, pl, plantById)])), [plan])
+  const selConcerns = selectedPlanting ? concerns.get(selectedPlanting.id) ?? [] : []
+  const topConcern = selConcerns[0]
 
   /** Mature spread as a radius in plan units, or a fixed marker until the plan has a scale. */
   function radius(plant: Plant, which: 0 | 1 = 1) {
@@ -302,7 +309,7 @@ export function GardenCanvas(props: Props) {
     measure: edge === null ? 'Tap an edge of the garden whose real length you know.' : '',
     place: placingPlant ? `Tap a spot in ${placingBed?.name ?? 'a bed'} for the ${placingPlant.commonName.toLowerCase()}.` : '',
     select: selectedPlanting
-      ? `${plantById(selectedPlanting.plantId)?.commonName ?? 'Plant'} in ${bedAt(plan, selectedPlanting)?.name ?? 'no bed'}. Drag it to move it.${scale ? '' : ' Add a measurement with Scale to see its mature size.'}`
+      ? topConcern ? '' : `${plantById(selectedPlanting.plantId)?.commonName ?? 'This plant'} suits this spot in ${bedAt(plan, selectedPlanting)?.name ?? 'the bed'}.`
       : editing
       ? selectedBed && bedOutsideGarden(selectedBed, garden)
         ? 'Part of this bed is outside the garden outline. Drag its corners inside.'
@@ -356,6 +363,16 @@ export function GardenCanvas(props: Props) {
             )}
             {view === 'measure' && <button type="button" onClick={() => setMeasuring(false)}>Cancel</button>}
             {view === 'place' && <button type="button" onClick={() => setPlacing(null)}>Cancel</button>}
+            {view === 'select' && selectedPlanting && topConcern && (
+              <div className={`status-concern concern-${topConcern.level}`} role="status">
+                <ConcernIcon level={topConcern.level} />
+                <p>
+                  <strong>{topConcern.title}.</strong> {notice ?? topConcern.message}
+                  {selConcerns.length > 1 && <span className="more"> {selConcerns.length - 1} more in Details.</span>}
+                </p>
+                {topConcern.action && <button type="button" onClick={() => onConcernAction(selectedPlanting.id, topConcern)}>{topConcern.action.label}</button>}
+              </div>
+            )}
             {view === 'select' && selectedPlanting && (
               <>
                 <button type="button" onClick={() => onChooseAnother(selectedPlanting.id)}>Choose another plant</button>
@@ -427,7 +444,7 @@ export function GardenCanvas(props: Props) {
             .map(({ pl, plant }) => (
               <g
                 key={pl.id}
-                className={`footprint${pl.id === target ? ' is-selected' : ''}${scale ? '' : ' unscaled'}`}
+                className={`footprint${pl.id === target ? ' is-selected' : ''}${scale ? '' : ' unscaled'} level-${worstLevel(concerns.get(pl.id) ?? []) ?? 'ok'}${selConcerns.some((c) => c.neighbourId === pl.id) ? ' is-neighbour' : ''}`}
                 style={{ ['--bloom' as string]: plant.bloom?.swatch ?? 'var(--sun-part)' }}
                 tabIndex={view === 'select' ? 0 : -1}
                 role="button"
@@ -440,6 +457,23 @@ export function GardenCanvas(props: Props) {
                 <circle cx={pl.x} cy={pl.y} r={2.5 * unit} className="stem" />
               </g>
             ))}
+
+          {plan.plantings.map((pl) => {
+            const level = worstLevel(concerns.get(pl.id) ?? [])
+            const plant = plantById(pl.plantId)
+            if (!level || !plant) return null
+            const off = Math.max(radius(plant) * 0.71, 9 * unit) // top-right of the footprint
+            const x = pl.x + off, y = pl.y - off, k = unit
+            return (
+              <g key={`badge${pl.id}`} className={`badge badge-${level}`} aria-hidden="true">
+                {level === 'warning'
+                  ? <path d={`M${x} ${y - 9 * k}L${x + 9 * k} ${y + 7 * k}H${x - 9 * k}z`} className="shape" />
+                  : <circle cx={x} cy={y} r={8 * k} className="shape" />}
+                <path d={`M${x} ${y - 3.5 * k}v${5 * k}`} className="mark" />
+                <circle cx={x} cy={y + 4 * k} r={1.1 * k} className="dot" />
+              </g>
+            )
+          })}
 
           {plan.beds.filter((b) => b.closed).map((b) => {
             const c = centroid(b.points)
@@ -488,7 +522,8 @@ export function GardenCanvas(props: Props) {
             )
           })}
 
-          {view === 'select' && !plantDrag && plan.beds.filter((b) => b.closed).map((b) => {
+          {/* Hidden while a plant is selected so the + never sits on top of the plant being reviewed. */}
+          {view === 'select' && !plantDrag && !selectedPlanting && plan.beds.filter((b) => b.closed).map((b) => {
             const c = centroid(b.points)
             const y = c.y + 44 * unit // below the two-line bed label
             return (
@@ -509,11 +544,24 @@ export function GardenCanvas(props: Props) {
           })}
 
           {selectedPlanting && (() => {
+            const room = selConcerns.find((c) => c.edges)
+            const bed = bedAt(plan, selectedPlanting)
+            if (!room || !bed) return null
+            return room.edges!.map((i) => {
+              const a = bed.points[i], b = bed.points[(i + 1) % bed.points.length]
+              return <line key={`ov${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`edge-conflict edge-${room.level}`} />
+            })
+          })()}
+
+          {selectedPlanting && (() => {
             const plant = plantById(selectedPlanting.plantId)
             if (!plant) return null
+            const y = selectedPlanting.y - radius(plant) - 8 * unit
+            const flag = selConcerns.find((c) => c.level !== 'pending')
             return (
-              <text x={selectedPlanting.x} y={selectedPlanting.y - radius(plant) - 8 * unit} className="planting-label" fontSize={13 * unit}>
-                {plant.commonName}
+              <text x={selectedPlanting.x} y={flag ? y - 15 * unit : y} className="planting-label" fontSize={13 * unit}>
+                <tspan x={selectedPlanting.x}>{plant.commonName}</tspan>
+                {flag && <tspan x={selectedPlanting.x} dy={15 * unit} className={`label-${flag.level}`}>{flag.title}</tspan>}
               </text>
             )
           })()}

@@ -9,6 +9,8 @@ import { formatArea, formatLength } from '../drawing/scale'
 import { PlantSketch } from '../catalogue/CataloguePanel'
 import { PLANTS } from '../catalogue/plants'
 import { TYPE_LABELS, formatSize } from '../catalogue/search'
+import { checkPlanting, type Concern } from '../checks/concerns'
+import { ConcernList } from '../checks/ConcernList'
 
 type DetailsProps = {
   plan: Plan
@@ -18,9 +20,10 @@ type DetailsProps = {
   onStartOver: () => void
   onChooseAnother: (plantingId: string) => void
   onRemovePlanting: (plantingId: string) => void
+  onConcernAction: (plantingId: string, c: Concern) => void
 }
 
-export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOver, onChooseAnother, onRemovePlanting }: DetailsProps) {
+export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOver, onChooseAnother, onRemovePlanting, onConcernAction }: DetailsProps) {
   const garden = plan.outline
   const bed = target && target !== 'outline' ? findBed(plan, target) : undefined
   const planting = target ? findPlanting(plan, target) : undefined
@@ -38,6 +41,11 @@ export function DetailsPanel({ plan, target, onUpdateBed, onDeleteBed, onStartOv
           <h3>{plant.commonName}{plant.cultivar && <> ‘{plant.cultivar}’</>}</h3>
           <i className="botanical">{plant.botanicalName}</i>
         </header>
+        <ConcernList
+          concerns={checkPlanting(plan, planting, (id) => PLANTS.find((p) => p.id === id))}
+          onAction={(c) => onConcernAction(planting.id, c)}
+          okMessage={`No concerns: this plant suits ${bedAt(plan, planting)?.name ?? 'its bed'}.`}
+        />
         <dl className="facts">
           <dt>Bed</dt><dd>{bedAt(plan, planting)?.name ?? 'Not in a bed'}</dd>
           <dt>Type</dt><dd>{TYPE_LABELS[plant.type]}</dd>

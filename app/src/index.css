@@ -255,3 +255,55 @@ input[type='search']::placeholder { color: var(--muted); }
 .specimen-actions, .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .planting-details header { display: flex; flex-direction: column; gap: 2px; }
 .planting-details .plate .sketch { max-width: 140px; }
+
+/* Placement feedback */
+.concern-icon { flex: 0 0 18px; }
+.concern-icon .shape { stroke-width: 1.4; stroke-linejoin: round; }
+.concern-icon .mark { stroke-width: 2; stroke-linecap: round; fill: none; }
+.icon-warning .shape { fill: var(--danger); stroke: var(--danger); }
+.icon-warning .mark { stroke: var(--surface); } .icon-warning .dot { fill: var(--surface); }
+.icon-caution .shape { fill: var(--caution); stroke: var(--caution); }
+.icon-caution .mark { stroke: var(--surface); } .icon-caution .dot { fill: var(--surface); }
+.icon-pending .shape { fill: none; stroke: var(--muted); }
+.icon-pending .mark { stroke: var(--muted); }
+.concerns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.concern { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+.concern-warning { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 7%, var(--bg)); }
+.concern-caution { border-color: color-mix(in srgb, var(--caution) 50%, transparent); background: color-mix(in srgb, var(--caution) 8%, var(--bg)); }
+.concern-pending { border-style: dashed; }
+.concern .concern-icon { margin-top: 2px; }
+.concern-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.concern-body p { margin: 0; font-size: 0.9rem; }
+.concern-body .concern-title { font-weight: 600; font-size: 0.95rem; }
+.concern-body button { align-self: flex-start; margin-top: 4px; min-height: 40px; font-size: 0.88rem; }
+.concerns-ok { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bed-fill); font-weight: 500; }
+.status-concern { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; flex: 1 1 100%; min-width: 0; }
+.status-concern p { margin: 0; flex: 1 1 calc(100% - 26px); min-width: 0; }
+.status-concern button { margin-left: 26px; min-height: 40px; }
+.status-concern .more { color: var(--muted); }
+.status-concern .concern-icon { margin-top: 3px; }
+.suited-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem; color: var(--muted); }
+.suited-filter button { min-height: 36px; font-size: 0.85rem; }
+
+.footprint.level-warning .spread { stroke: var(--danger); stroke-width: 2; }
+.footprint.level-caution .spread { stroke: var(--caution); stroke-width: 2; }
+.footprint.is-neighbour .spread { stroke: var(--caution); stroke-width: 3; stroke-dasharray: 5 3; }
+.badge { pointer-events: none; }
+.badge .shape { stroke: var(--paper); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.badge-warning .shape { fill: var(--danger); }
+.badge-caution .shape { fill: var(--caution); }
+.badge .mark { stroke: var(--paper); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.badge .dot { fill: var(--paper); }
+.edge-conflict { stroke-width: 5px; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.edge-warning { stroke: var(--danger); }
+.edge-caution { stroke: var(--caution); }
+.planting-label .label-warning { fill: var(--danger); font-size: 0.9em; }
+.planting-label .label-caution { fill: var(--caution); font-size: 0.9em; }
+
+/* Keep the plan the same size while the instructions above it change, so it never shifts under a finger. */
+.canvas { position: relative; }
+@media (min-width: 900px) { .canvas-bar { min-height: 7.5rem; align-content: flex-start; } }
+@media (max-width: 899px) {
+  .canvas-bar { position: absolute; inset: 0 0 auto; z-index: 5; max-height: 48%; overflow-y: auto; background: color-mix(in srgb, var(--canvas) 94%, transparent); border-bottom: 1px solid var(--line); }
+  .canvas-bar:has(.canvas-status:empty) { display: none; }
+}

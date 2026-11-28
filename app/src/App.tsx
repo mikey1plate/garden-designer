@@ -6,10 +6,11 @@ import { CataloguePanel } from './catalogue/CataloguePanel'
 import { GardenCanvas, type Method, type Placing } from './drawing/GardenCanvas'
 import { commit, undo, type History } from './drawing/outline'
 import {
-  EMPTY_PLAN, addBed, findBed, findPlanting, newBedId, removeBed, removePlanting, updateBed, updatePlanting,
+  EMPTY_PLAN, addBed, bedAt, findBed, findPlanting, newBedId, removeBed, removePlanting, updateBed, updatePlanting,
   type Bed, type Plan, type Target,
 } from './drawing/plan'
 import { PLANTS } from './catalogue/plants'
+import type { Concern } from './checks/concerns'
 
 const DESKTOP = '(min-width: 900px)'
 
@@ -69,6 +70,20 @@ export default function App() {
     setSheet(null)
   }
 
+  function onConcernAction(plantingId: string, c: Concern) {
+    const pl = findPlanting(plan, plantingId)
+    const bed = pl && bedAt(plan, pl)
+    if (c.action?.kind === 'suited-plants' && bed) openChooser({ replaceId: plantingId, suitedTo: bed.id })
+    else if (c.action?.kind === 'add-measurement') {
+      setTarget(null)
+      setSheet(null)
+      setMeasuring(true)
+    } else if (c.action?.kind === 'describe-bed' && bed) {
+      setTarget(bed.id)
+      if (!window.matchMedia(DESKTOP).matches) setSheet('details')
+    }
+  }
+
   function placeFromSpecimen(plantId: string) {
     setPlacing({ plantId })
     setSheet(null)
@@ -82,8 +97,10 @@ export default function App() {
 
   const catalogue = (
     <CataloguePanel
+      key={placing?.suitedTo ? `suited:${placing.replaceId}` : 'catalogue'}
       unit={plan.outline.scale?.unit}
       choosingFor={choosingFor}
+      suitedTo={placing?.suitedTo ? findBed(plan, placing.suitedTo) : undefined}
       onChoose={choose}
       onCancelChoose={() => { setPlacing(null); setSheet(null) }}
       onPlace={canPlace ? placeFromSpecimen : undefined}
@@ -123,6 +140,7 @@ export default function App() {
       onStartOver={startOver}
       onChooseAnother={(id) => openChooser({ replaceId: id })}
       onRemovePlanting={(id) => { setHistory((h) => commit(h, removePlanting(h.present, id))); setTarget(null) }}
+      onConcernAction={onConcernAction}
     />
   )
 
@@ -174,6 +192,7 @@ export default function App() {
           setPlacing={setPlacing}
           onAddPlant={(bedId) => openChooser({ bedId })}
           onChooseAnother={(id) => openChooser({ replaceId: id })}
+          onConcernAction={onConcernAction}
           dragPlantId={dragPlantId}
           tools={isDesktop && <div className="canvas-tools" role="toolbar" aria-label="Drawing tools">{tools}</div>}
         />

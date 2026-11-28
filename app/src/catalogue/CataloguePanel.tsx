@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { DRAINAGE_LABELS, SOIL_LABELS, SUN_LABELS } from '../drawing/plan'
+import { DRAINAGE_PHRASE, suitsBed } from '../checks/concerns'
+import { DRAINAGE_LABELS, SOIL_LABELS, SUN_LABELS, type Bed } from '../drawing/plan'
 import type { LengthUnit } from '../drawing/scale'
 import { PLANTS, type Plant, type PlantType } from './plants'
 import { TYPE_FILTERS, TYPE_LABELS, formatMonths, formatSize, searchPlants } from './search'
@@ -10,6 +11,8 @@ type Props = {
   unit?: LengthUnit
   /** Set while the gardener is choosing a plant for a bed, e.g. "Choose a plant for Fence Bed". */
   choosingFor?: string
+  /** While choosing: narrow the list to plants that suit this bed's recorded conditions. */
+  suitedTo?: Bed
   onChoose?: (plantId: string) => void
   onCancelChoose?: () => void
   /** Present when plants can be placed: enables dragging rows (desktop) and "Place on plan". */
@@ -17,11 +20,20 @@ type Props = {
   onDragPlant?: (plantId: string | null) => void
 }
 
-export function CataloguePanel({ unit = 'm', choosingFor, onChoose, onCancelChoose, onPlace, onDragPlant }: Props) {
+export function CataloguePanel({ unit = 'm', choosingFor, suitedTo, onChoose, onCancelChoose, onPlace, onDragPlant }: Props) {
   const [query, setQuery] = useState('')
   const [type, setType] = useState<PlantType | 'all'>('all')
   const [openId, setOpenId] = useState<string | null>(null)
-  const results = useMemo(() => searchPlants(PLANTS, query, type), [query, type])
+  const [showAll, setShowAll] = useState(false)
+  const filterBed = choosingFor && suitedTo && !showAll ? suitedTo : undefined
+  const results = useMemo(
+    () => searchPlants(PLANTS, query, type).filter((p) => !filterBed || suitsBed(p, filterBed)),
+    [query, type, filterBed],
+  )
+  const conditions = suitedTo
+    ? [suitedTo.sun !== 'unknown' && SUN_LABELS[suitedTo.sun], suitedTo.soil !== 'unknown' && SOIL_LABELS[suitedTo.soil], suitedTo.drainage !== 'unknown' && DRAINAGE_PHRASE[suitedTo.drainage]]
+      .filter(Boolean).join(', ').toLowerCase()
+    : ''
   const open = PLANTS.find((p) => p.id === openId)
 
   if (open && !choosingFor) return <Specimen plant={open} unit={unit} onBack={() => setOpenId(null)} onPlace={onPlace} />
@@ -34,6 +46,12 @@ export function CataloguePanel({ unit = 'm', choosingFor, onChoose, onCancelChoo
           <button type="button" onClick={onCancelChoose}>Cancel</button>
         </div>
       )}
+      {choosingFor && suitedTo && (
+        <div className="suited-filter">
+          <span>{showAll ? 'Showing all plants' : `Suited to ${suitedTo.name}${conditions ? `: ${conditions}` : ''}`}</span>
+          <button type="button" onClick={() => setShowAll(!showAll)}>{showAll ? `Only plants suited to ${suitedTo.name}` : 'Show all plants'}</button>
+        </div>
+      )}
       <label htmlFor="plant-search" className="visually-hidden">Search plants by common or botanical name</label>
       <input id="plant-search" type="search" placeholder="Search plants" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       <div className="type-filters" role="group" aria-label="Plant type">
@@ -42,7 +60,9 @@ export function CataloguePanel({ unit = 'm', choosingFor, onChoose, onCancelChoo
         ))}
       </div>
       <p className="result-count" role="status">
-        {results.length ? `${results.length} ${results.length === 1 ? 'plant' : 'plants'}` : `No plants match “${query}”. Try a common or botanical name.`}
+        {results.length ? `${results.length} ${results.length === 1 ? 'plant' : 'plants'}`
+          : filterBed && !query ? `No plants in this catalogue suit ${filterBed.name}. Show all plants to choose anyway.`
+          : `No plants match “${query}”. Try a common or botanical name.`}
       </p>
       <ul className="results">
         {results.map((p) => (
