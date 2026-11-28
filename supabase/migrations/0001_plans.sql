@@ -9,6 +9,10 @@ create table if not exists public.plans (
 
 alter table public.plans enable row level security;
 
+-- Signed-in gardeners may use the table through the API; visitors who are not signed in get nothing.
+-- (Needed explicitly when "Grant API access to new tables automatically" is off.)
+grant select, insert, update, delete on public.plans to authenticated;
+
 create policy "Gardeners manage their own plans"
   on public.plans for all
   using (auth.uid() = user_id)
