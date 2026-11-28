@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AccountButton } from './components/AccountButton'
 import { BottomSheet } from './components/BottomSheet'
-import { CataloguePanel, DetailsPanel } from './components/Panels'
+import { DetailsPanel } from './components/Panels'
+import { CataloguePanel } from './catalogue/CataloguePanel'
 import { GardenCanvas, type Method } from './drawing/GardenCanvas'
 import { commit, undo, type History } from './drawing/outline'
 import { EMPTY_PLAN, addBed, findBed, newBedId, removeBed, updateBed, type Bed, type Plan, type Target } from './drawing/plan'
@@ -100,7 +101,7 @@ export default function App() {
         {isDesktop && (
           <aside className="sidebar" aria-label="Plant catalogue">
             <h2>Plants</h2>
-            <CataloguePanel />
+            <CataloguePanel unit={plan.outline.scale?.unit} />
           </aside>
         )}
 
@@ -129,7 +130,7 @@ export default function App() {
         <>
           {sheet && (
             <BottomSheet title={sheet === 'catalogue' ? 'Plants' : 'Details'} onClose={closeSheet}>
-              {sheet === 'catalogue' ? <CataloguePanel /> : details}
+              {sheet === 'catalogue' ? <CataloguePanel unit={plan.outline.scale?.unit} /> : details}
             </BottomSheet>
           )}
           <nav className="toolbar" aria-label="Tools">
