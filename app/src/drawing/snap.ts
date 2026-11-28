@@ -142,3 +142,23 @@ export function gridStepFor(unit: number, scale?: Scale): number {
   const steps = (scale.unit === 'ft' ? IMPERIAL_STEPS_FT.map((f) => f * METRES_PER_FOOT) : METRIC_STEPS_M).map((m) => m / scale.metresPerUnit)
   return steps.find((s) => s >= minPlan) ?? steps[steps.length - 1]
 }
+
+const RANK: Record<SnapKind, number> = { corner: 0, edge: 1, level: 2, upright: 2, square: 2, grid: 3 }
+
+/**
+ * Moves a whole shape, never bending it, by the best snap among its corners: onto another shape's corner,
+ * else onto an edge, else onto a grid point. Returns the shape unmoved when nothing is in range.
+ */
+export function snapShape(points: Pt[], ctx: SnapContext): { points: Pt[]; snap: Snap | null } {
+  let best: { delta: Pt; snap: Snap; d: number } | null = null
+  for (const q of points) {
+    const snap = snapPoint(q, { ...ctx, refs: [] }) // alignment lines need a reference corner, which a whole shape does not have
+    if (!snap) continue
+    const d = dist(q, snap.point)
+    if (!best || RANK[snap.kind] < RANK[best.snap.kind] || (RANK[snap.kind] === RANK[best.snap.kind] && d < best.d)) {
+      best = { delta: { x: snap.point.x - q.x, y: snap.point.y - q.y }, snap, d }
+    }
+  }
+  if (!best) return { points, snap: null }
+  return { points: points.map((q) => ({ x: q.x + best.delta.x, y: q.y + best.delta.y })), snap: best.snap }
+}

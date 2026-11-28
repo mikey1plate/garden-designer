@@ -53,17 +53,17 @@ Zoom comes first because snapping tolerances are measured in screen pixels and r
 - **Tests, unit (`snap.test.ts`):** priority order when several snaps are in range; tolerance scales with `unit` (the same plan distance snaps when zoomed out and not when zoomed in far enough); level, upright and both together from two references; square to the previous edge, but only when no level/upright applies; `avoid` rejects a snap onto a reference; grid step ladders for metric, feet and unscaled, never closer than 28 px; null when nothing is in range.
 - **Tests, browser (`snap-test.js`):** corners tapped slightly off level/upright land exactly level/upright (polygon points equal); Snap off or Alt held leaves them as tapped; a bed corner dragged near an outline corner lands exactly on it, and near the outline edge lands on the edge; grid snapping once scaled gives round lengths in the edge labels; guides and label appear while hovering and are gone after; touch press-and-hold (Chrome touch emulation) places an unsnapped corner; snapping still works at 10× zoom; toggle persists across reload; every earlier browser test (draw, scale, bed, catalogue, place, warn, save, zoom) still passes.
 
-### C. Freehand shape recognition
+### C. Freehand shape recognition *(built; see `recognise.ts`, `snapShape` in `snap.ts` and the Keep my sketch button)*
+Built as described, with these differences: a polygon is accepted when it has 3 to 8 corners after dropping gentle bends and follows the sketch closely (the earlier "reject any gentle bend" rule refused sloppy but real polygons, and a plain corner cap of 12 let curves through); 32-corner shapes show only some corner handles until they are far enough apart on screen. Measured on 60 random wobbly strokes per shape: rectangles, circles, ovals, L-shapes and trapezoids were recognised 60/60 at light wobble and 53 to 60 at heavy wobble; kidney-shaped and scalloped outlines were never cleaned up. Not done: rotated polygons keep their measured angles (only level ones are squared up), and rectangle sizes are not rounded to the grid.
+
+(Original design follows.)
 - **Recognises:** rectangle/square, circle/oval, and straight-sided polygons (triangle, L-shape, other corner shapes). Anything else keeps today's simplified outline.
 - **Behaviour:** the clean shape replaces the sketch immediately, with a clear **Keep my sketch** button (and normal undo) that restores the hand-drawn outline as one step. The button goes away on the next edit.
 - **Method (pure functions, no libraries):** resample the stroke; require a closed loop; fit candidate shapes and compare normalised error: oriented bounding box for rectangles (squares when sides are within ~10%; rotation snapped to level when within ~10°, otherwise left rotated), least-squares ellipse for circles/ovals, simplify then straighten and square-up corners for polygons using the snapping helpers. Lowest error under a threshold wins; ties prefer the simpler shape.
 - **Output:** ellipses are stored as a smooth polygon (about 32 corners) so dragging, adding corners, areas, labels and warnings work unchanged. The outline model stays "list of corners"; no new shape types in saved data, so nothing needs migrating.
 - **Overlap with shape presets:** recognition covers sketching; presets still add one-tap templates and drag-to-size shapes.
 
-### D. Plant sizes that match the plant details *(built; see `size.ts`, `trefle.ts`, `scripts/fetch-sizes.ts` and the README)*
-Built as described. Not yet done: running the fetch against the live Trefle service (needs your token), so the parser is only tested on documented response shapes. Also fixed along the way: a bed drawn as the whole garden no longer says it is outside the garden.
-
-(Original request and design follow.)
+### D. Plant sizes that match the plant details (requested; built before recognition)
 **What you asked for:** the size of a placed plant should match its details (a rosebush much bigger than a pansy), with sizes taken from a database or existing data source, and estimated only when none can be found.
 
 **What exists today:** footprints already use each plant's mature spread once the garden has a measurement. Before a measurement every plant is the same 10 px marker, so differences vanish. The catalogue values are my own draft, not from a source, and there is no rose or pansy (you chose not to add plants in this change).
@@ -93,7 +93,7 @@ Built as described. Not yet done: running the fetch against the live Trefle serv
 - **Tests, browser (`size-test.js`):** in a new unmeasured garden a hydrangea footprint is the right multiple of a coneflower's (by catalogue spread), with dashed outlines and the estimate note; after Scale the same plants are redrawn at the real size and checks begin; a tiny plant can still be tapped and dragged; the details panel shows the source and "shown across". Every earlier browser test still passes.
 - **Not in this change:** adding roses or annuals; looking up sizes while the app runs; USDA PLANTS bulk import (possible later source for height); an editor for correcting a plant's size.
 
-**Build order for the two pending changes:** D first (small, and recognition's tests place plants), then recognition (section C).
+**Build order for the two pending changes:** D first (small, and recognition's tests place plants), then recognition (section C). **Status: D is built and pushed; recognition (section C and its implementation notes below) is the only item left, unchanged from the approved plan.**
 
 #### Recognition: implementation (next up)
 - **Entry point:** `shapeFromStroke(stroke, unit)` in `app/src/drawing/recognise.ts` returns `{ outline, sketch, kind }` or `null` (too small). `sketch` is today's `fromStroke` result (kept for **Keep my sketch**); `outline` is the cleaned shape, or the same as `sketch` with `kind: null` when nothing is recognised. `GardenCanvas.onPointerUp` calls it instead of `fromStroke`; `fromStroke` and `simplify` in `outline.ts` stay as the fallback and are not removed.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dist } from './outline'
 import { scaleFromEdge } from './scale'
-import { MIN_GRID_PX, gridStepFor, refsForDraggedCorner, refsForNewCorner, snapPoint, type SnapContext } from './snap'
+import { MIN_GRID_PX, gridStepFor, refsForDraggedCorner, refsForNewCorner, snapPoint, snapShape, type SnapContext } from './snap'
 
 const base: SnapContext = { unit: 1, corners: [], edges: [], refs: [] }
 const ctx = (over: Partial<SnapContext>): SnapContext => ({ ...base, ...over })
@@ -139,5 +139,40 @@ describe('gridStepFor', () => {
   it('never goes below the minimum spacing on screen, in any unit', () => {
     const metric = scaleFromEdge({ x: 0, y: 0 }, { x: 600, y: 0 }, 12, 'm')
     for (const u of [3, 1.2, 0.6, 0.3, 0.14, 0.05]) expect(gridStepFor(u, metric) / u).toBeGreaterThanOrEqual(MIN_GRID_PX)
+  })
+})
+
+describe('snapShape', () => {
+  const square = [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }, { x: 100, y: 300 }]
+  const moved = (pts: typeof square, dx: number, dy: number) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }))
+
+  it('moves the whole shape onto another shape corner without bending it', () => {
+    const near = moved(square, 305, 103) // its top-left corner lands 5 and 3 units from (400, 200)
+    const r = snapShape(near, ctx({ corners: [{ x: 400, y: 200 }] }))
+    expect(r.snap?.kind).toBe('corner')
+    expect(r.points[0]).toEqual({ x: 400, y: 200 })
+    r.points.forEach((p, i) => { expect(dist(p, r.points[(i + 1) % 4])).toBeCloseTo(200, 9) }) // sides unchanged
+    expect(r.points[2]).toEqual({ x: 600, y: 400 })
+  })
+
+  it('prefers a corner to an edge to the grid, even when the grid point is closer', () => {
+    const near = moved(square, 301, 101) // its top-left corner (401, 201) is 1.4 from the grid point (400, 200) but 6.7 from the other shape corner
+    const r = snapShape(near, ctx({ corners: [{ x: 407, y: 204 }], gridStep: 50 }))
+    expect(r.snap?.kind).toBe('corner')
+    expect(r.points[0]).toEqual({ x: 407, y: 204 })
+  })
+
+  it('falls back to the grid and lands the nearest corner on a grid point', () => {
+    const r = snapShape(moved(square, 203, 198), ctx({ gridStep: 50 }))
+    expect(r.snap?.kind).toBe('grid')
+    expect(r.points[0]).toEqual({ x: 300, y: 300 })
+    expect(r.points[2]).toEqual({ x: 500, y: 500 })
+  })
+
+  it('does nothing when no snap is in range', () => {
+    const far = moved(square, 237, 219)
+    const r = snapShape(far, ctx({ corners: [{ x: 900, y: 900 }], gridStep: 50 }))
+    expect(r.snap).toBeNull()
+    expect(r.points).toBe(far)
   })
 })

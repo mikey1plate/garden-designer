@@ -362,3 +362,7 @@ button.link { border-color: transparent; background: transparent; color: var(--a
 /* Plant sizes */
 .footprint .hit { fill: transparent; }
 .size-source { color: var(--muted); font-weight: 400 !important; }
+
+/* Shape recognition */
+.cleanup-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cleanup-note p { margin: 0; font-weight: 500; }

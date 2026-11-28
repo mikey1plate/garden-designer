@@ -4,7 +4,7 @@ import { ASSUMED_METRES_PER_UNIT, footprintRadius } from '../catalogue/size'
 import { checkPlanting, worstLevel, type Concern } from '../checks/concerns'
 import { ConcernIcon } from '../checks/ConcernList'
 import {
-  EMPTY, PLAN_SIZE, addCorner, area, canClose, close, commit, commitFrom, dist, fromStroke, insertVertex, midpoint, moveVertex,
+  EMPTY, PLAN_SIZE, addCorner, area, canClose, clampToPlan, close, commit, commitFrom, dist, insertVertex, midpoint, moveVertex,
   type History, type Outline, type Pt,
 } from './outline'
 import {
@@ -13,7 +13,8 @@ import {
   type Plan, type Planting, type Target,
 } from './plan'
 import { METRES_PER_FOOT, formatArea, formatLength, parseLength, scaleFromEdge, type LengthUnit } from './scale'
-import { gridStepFor, refsForDraggedCorner, refsForNewCorner, snapPoint, type Ref, type Snap } from './snap'
+import { gridStepFor, refsForDraggedCorner, refsForNewCorner, snapPoint, snapShape, type Ref, type Snap, type SnapContext } from './snap'
+import { kindPhrase, shapeFromStroke, type ShapeKind } from './recognise'
 import {
   BUTTON_STEP, FIT, MAX_ZOOM, MIN_ZOOM, gesture, isFit, screenFraction, viewBox, viewSize, wheelRatio, zoomPercent,
   type Frac, type View,
@@ -77,6 +78,10 @@ export function GardenCanvas(props: Props) {
   })
   const [snapHit, setSnapHit] = useState<Snap | null>(null) // the snap being shown while hovering or dragging
   const hold = useRef<{ timer: number | null; x: number; y: number; active: boolean }>({ timer: null, x: 0, y: 0, active: false })
+  // After a sketch is cleaned up, the offer to go back to the hand-drawn outline lasts until anything else changes.
+  type Offer = { shape: Target; sketch: Outline; kind: ShapeKind }
+  const pendingOffer = useRef<Offer | null>(null)
+  const [offer, setOffer] = useState<(Offer & { plan: Plan }) | null>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ view0: View; mid0: Frac; dist0: number } | null>(null)
   const pan = useRef<{ id: number; view0: View; frac0: Frac; x: number; y: number; moved: boolean; isTap: boolean; shape: string | null } | null>(null)
@@ -185,6 +190,16 @@ export function GardenCanvas(props: Props) {
     try { localStorage.setItem(SNAP_KEY, snapOn ? 'on' : 'off') } catch { /* storage blocked: the choice lasts for this visit */ }
   }, [snapOn])
 
+  // The plan that results from a clean-up is the first one after it: the offer belongs to that exact plan,
+  // so any later edit, undo or redo takes it away.
+  useEffect(() => {
+    if (pendingOffer.current) {
+      const next = pendingOffer.current
+      pendingOffer.current = null
+      setOffer({ ...next, plan })
+    } else setOffer((o) => (o && o.plan !== plan ? null : o))
+  }, [plan])
+
   function toPlan(e: { clientX: number; clientY: number }): Pt {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svgRef.current!.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
@@ -255,20 +270,24 @@ export function GardenCanvas(props: Props) {
     h.active = false
   }
 
-  /** Snaps a point being drawn or dragged, unless snapping is off or bypassed (Alt or Shift held, or a held touch). */
-  function snapTo(p: Pt, refs: Ref[], mods?: { altKey: boolean; shiftKey: boolean }): Snap | null {
-    if (!snapOn || hold.current.active || mods?.altKey || mods?.shiftKey) return null
-    // Snap to the outline and every finished bed except the shape being edited.
+  /** What a new point can snap to: the outline and every finished bed except the shape being edited. */
+  function snapContext(refs: Ref[]): SnapContext {
     const shapes: Pt[][] = []
     if (garden.closed && t !== 'outline') shapes.push(garden.points)
     for (const b of plan.beds) if (b.closed && b.id !== t) shapes.push(b.points)
-    return snapPoint(p, {
+    return {
       unit,
       corners: shapes.flat(),
       edges: shapes.flatMap((pts) => pts.map((q, i) => [q, pts[(i + 1) % pts.length]] as [Pt, Pt])),
       refs,
       gridStep,
-    })
+    }
+  }
+
+  /** Snaps a point being drawn or dragged, unless snapping is off or bypassed (Alt or Shift held, or a held touch). */
+  function snapTo(p: Pt, refs: Ref[], mods?: { altKey: boolean; shiftKey: boolean }): Snap | null {
+    if (!snapOn || hold.current.active || mods?.altKey || mods?.shiftKey) return null
+    return snapPoint(p, snapContext(refs))
   }
 
   /** Abandons whatever a single finger had started (a stroke, a corner drag, a pending tap) when a second finger lands. */
@@ -475,10 +494,18 @@ export function GardenCanvas(props: Props) {
       }
     }
     if (stroke) {
-      const next = fromStroke(stroke, SMOOTH_PX * unit)
+      const r = shapeFromStroke(stroke, SMOOTH_PX * unit)
       setStroke(null)
-      if (next) finish(next)
-      else setNotice('That shape is too small. Try a bigger loop around the edge.')
+      if (!r) setNotice('That shape is too small. Try a bigger loop around the edge.')
+      else {
+        let outline = r.outline
+        // A cleaned-up shape also snaps, as a whole, onto nearby corners, edges or grid points; a plain sketch does not.
+        if (r.kind && snapOn && !held && !e.altKey && !e.shiftKey) {
+          outline = { ...outline, points: snapShape(outline.points, snapContext([])).points.map(clampToPlan) }
+        }
+        if (r.kind && t) pendingOffer.current = { shape: t, sketch: r.sketch, kind: r.kind }
+        finish(outline)
+      }
     }
     if (drag) {
       if (drag.moved) setHistory((h) => commitFrom(h, drag.before, h.present))
@@ -499,6 +526,17 @@ export function GardenCanvas(props: Props) {
     svgRef.current!.setPointerCapture(e.pointerId)
     if (inserted && t) setHistory((h) => ({ ...h, present: setShape(h.present, t, inserted) }))
     setDrag({ index, before: plan, moved: !!inserted })
+  }
+
+  /** Replaces the cleaned-up shape with the hand-drawn one, as a single undoable step. */
+  function keepSketch() {
+    if (!offer) return
+    const { shape, sketch } = offer
+    setHistory((h) => {
+      const current = getShape(h.present, shape)
+      return current ? commit(h, setShape(h.present, shape, { ...current, points: sketch.points, closed: true })) : h
+    })
+    setOffer(null)
   }
 
   function onCornerKey(e: KeyboardEvent, i: number) {
@@ -526,6 +564,13 @@ export function GardenCanvas(props: Props) {
   })
 
   const editing = view === 'select' && o ? o : null
+  // A shape with many corners (a cleaned-up circle) shows only some handles until they are far enough apart to use.
+  const handleStride = (() => {
+    if (!editing || editing.points.length <= 12) return 1
+    const perimeter = editing.points.reduce((sum, q, i) => sum + dist(q, editing.points[(i + 1) % editing.points.length]), 0)
+    const gap = perimeter / editing.points.length / unit
+    return gap >= 30 ? 1 : Math.min(8, 2 ** Math.ceil(Math.log2(30 / gap)))
+  })()
   const closable = view === 'corners' && !!o && o.points.length >= 3
   const last = o?.points[o.points.length - 1]
   const selectedBed = t && t !== 'outline' ? findBed(plan, t) : undefined
@@ -556,6 +601,12 @@ export function GardenCanvas(props: Props) {
           <div className="canvas-status">
             {scale && editing && <span className="plan-area">Area {formatArea(editing.points, scale)}</span>}
             {instruction && <p role="status">{notice ?? instruction}</p>}
+            {view === 'select' && offer && offer.plan === plan && target === offer.shape && (
+              <div className="cleanup-note" role="status">
+                <p>Cleaned up as {kindPhrase(offer.kind)}.</p>
+                <button type="button" onClick={keepSketch}>Keep my sketch</button>
+              </div>
+            )}
             {view === 'choose' && (
               <>
                 <button type="button" onClick={() => setMethod('corners')}>Tap corners</button>
@@ -834,7 +885,7 @@ export function GardenCanvas(props: Props) {
             </g>
           )}
 
-          {(editing || view === 'corners') && o?.points.map((p, i) => (
+          {(editing || view === 'corners') && o?.points.map((p, i) => (editing && i % handleStride ? null : (
             <g
               key={i}
               data-handle
@@ -849,7 +900,7 @@ export function GardenCanvas(props: Props) {
               {closable && i === 0 && <circle cx={p.x} cy={p.y} r={14 * unit} className="close-ring" />}
               <circle cx={p.x} cy={p.y} r={7 * unit} className="dot" />
             </g>
-          ))}
+          )))}
         </svg>
       )}
 
