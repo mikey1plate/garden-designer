@@ -26,7 +26,8 @@ Phase 1 steps 1–8 are built and pushed (`app/`, branch `claude/zen-dirac-m2o0c
 ### Build order: zoom, then snapping, then recognition
 Zoom comes first because snapping tolerances are measured in screen pixels and recognition shares the snapping helpers.
 
-### A. Zoom and pan
+### A. Zoom and pan *(built)*
+Built as described below. Notes: the mouse wheel always zooms (a trackpad two-finger swipe zooms too; pinch works as well); the view is shared by every drawing mode; plants, handles and labels keep their on-screen size while the plan scales. Corner taps and plant taps now register when the finger lifts, so a second finger can turn a touch into a pinch.
 - **Gestures:** pinch (touch) and mouse wheel / Ctrl+wheel / trackpad pinch, always zooming toward the pointer. **Buttons:** +, −, Fit; keyboard `+`, `−`, `0` for Fit. **Pan:** drag empty canvas while selecting, two-finger drag, middle-mouse drag, or hold Space and drag (the last two work while drawing).
 - **Range:** Fit-to-garden (1×) up to about 10×. Keep the plan partly in view when panning.
 - **Model:** a view `{x, y, zoom}` in plan units drives the SVG `viewBox`. The existing `unit` (plan units per screen pixel) is derived from the view, so corner handles, hit areas, labels and footprint markers stay a constant screen size, and every pixel tolerance (close-shape tap, edge dots, snapping) keeps working at any zoom.

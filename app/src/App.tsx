@@ -62,6 +62,7 @@ export default function App() {
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [gardenName, setGardenName] = useState('')
   const [saveState, setSaveState] = useState<SaveState>(null)
+  const [canvasKey, setCanvasKey] = useState(0) // a new key gives the canvas a fresh view (Fit) for each garden
   const lastSaved = useRef<Plan>(EMPTY_PLAN)
 
   const plan = history.present
@@ -165,6 +166,7 @@ export default function App() {
   }, [session])
 
   function load(plan: Plan, id: string | null, name: string) {
+    setCanvasKey((k) => k + 1)
     setHistory({ past: [], present: plan })
     lastSaved.current = id ? plan : EMPTY_PLAN
     setCurrentId(id)
@@ -215,6 +217,7 @@ export default function App() {
   }
 
   function startOver() {
+    setCanvasKey((k) => k + 1)
     setMeasuring(false)
     setHistory((h) => commit(h, EMPTY_PLAN))
     setTarget(null)
@@ -308,6 +311,7 @@ export default function App() {
         )}
 
         <GardenCanvas
+          key={canvasKey}
           history={history}
           setHistory={setHistory}
           method={method}
