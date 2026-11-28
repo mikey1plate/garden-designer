@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AccountButton } from './components/AccountButton'
 import { BottomSheet } from './components/BottomSheet'
 import { DetailsPanel } from './components/Panels'
+import { ProjectList } from './components/ProjectList'
+import { useSession } from './lib/supabase'
+import {
+  deleteRemote, listRemote, loadLocal, merge, nextGardenName, saveRemote, upsert, writeLocal, type SavedPlan,
+} from './storage/plans'
+import { SAMPLE_NAME, SAMPLE_PLAN } from './storage/sample'
 import { CataloguePanel } from './catalogue/CataloguePanel'
 import { GardenCanvas, type Method, type Placing } from './drawing/GardenCanvas'
 import { commit, undo, type History } from './drawing/outline'
 import {
-  EMPTY_PLAN, addBed, bedAt, findBed, findPlanting, newBedId, removeBed, removePlanting, updateBed, updatePlanting,
+  EMPTY_PLAN, addBed, bedAt, findBed, findPlanting, newBedId, newGardenId, removeBed, removePlanting, updateBed, updatePlanting,
   type Bed, type Plan, type Target,
 } from './drawing/plan'
 import { PLANTS } from './catalogue/plants'
@@ -26,6 +32,15 @@ function useIsDesktop() {
 }
 
 type Sheet = 'catalogue' | 'details' | null
+type SaveState = 'saving' | 'device' | 'account' | 'account-failed' | 'failed' | null
+
+const SAVE_TEXT: Record<Exclude<SaveState, null>, string> = {
+  saving: 'Saving…',
+  device: 'Saved on this device',
+  account: 'Saved to your account',
+  'account-failed': 'Saved on this device. Couldn’t reach your account; it will try again on your next change.',
+  failed: 'Couldn’t save. Your browser may be blocking storage for this site.',
+}
 
 export default function App() {
   const isDesktop = useIsDesktop()
@@ -41,6 +56,13 @@ export default function App() {
   const [method, setMethod] = useState<Method>(null)
   const [measuring, setMeasuring] = useState(false)
   const [target, setTarget] = useState<Target | null>(null)
+  const session = useSession()
+  const [saved, setSaved] = useState<SavedPlan[]>(loadLocal)
+  const [showProjects, setShowProjects] = useState(() => loadLocal().length > 0) // returning gardeners start at their list
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const [gardenName, setGardenName] = useState('')
+  const [saveState, setSaveState] = useState<SaveState>(null)
+  const lastSaved = useRef<Plan>(EMPTY_PLAN)
 
   const plan = history.present
   const canUndo = history.past.length > 0
@@ -108,6 +130,90 @@ export default function App() {
     />
   )
 
+  // Autosave shortly after each change; account copies follow when signed in.
+  useEffect(() => {
+    if (plan === lastSaved.current) return
+    const t = setTimeout(() => {
+      const id = currentId ?? newGardenId()
+      const record: SavedPlan = { id, name: gardenName || nextGardenName(loadLocal()), updatedAt: new Date().toISOString(), plan }
+      const list = upsert(loadLocal(), record)
+      lastSaved.current = plan
+      setCurrentId(id)
+      setGardenName(record.name)
+      if (!writeLocal(list)) return setSaveState('failed')
+      setSaved(list)
+      if (!session) return setSaveState('device')
+      setSaveState('saving')
+      saveRemote(record).then(() => setSaveState('account'), () => setSaveState('account-failed'))
+    }, 500)
+    return () => clearTimeout(t)
+  }, [plan, currentId, gardenName, session])
+
+  // On sign-in: bring account gardens onto this device and send up any that are newer here.
+  useEffect(() => {
+    if (!session) return
+    let cancelled = false
+    listRemote().then((remote) => {
+      if (cancelled) return
+      const list = merge(loadLocal(), remote)
+      writeLocal(list)
+      setSaved(list)
+      const remoteAt = new Map(remote.map((r) => [r.id, Date.parse(r.updatedAt)]))
+      list.filter((p) => !(remoteAt.get(p.id)! >= Date.parse(p.updatedAt))).forEach((p) => saveRemote(p).catch(() => setSaveState('account-failed')))
+    }, () => setSaveState('account-failed'))
+    return () => { cancelled = true }
+  }, [session])
+
+  function load(plan: Plan, id: string | null, name: string) {
+    setHistory({ past: [], present: plan })
+    lastSaved.current = id ? plan : EMPTY_PLAN
+    setCurrentId(id)
+    setGardenName(name)
+    setTarget(null)
+    setMethod(null)
+    setMeasuring(false)
+    setPlacing(null)
+    setSheet(null)
+    setSaveState(null)
+    setShowProjects(false)
+  }
+
+  const openGarden = (id: string) => {
+    const g = saved.find((p) => p.id === id)
+    if (g) load(g.plan, g.id, g.name)
+  }
+  const newGarden = () => load(EMPTY_PLAN, null, nextGardenName(saved))
+  function openSample() {
+    let name = SAMPLE_NAME, n = 2
+    while (saved.some((p) => p.name === name)) name = `${SAMPLE_NAME} ${n++}`
+    load(SAMPLE_PLAN, null, name) // saved as a new garden on first autosave
+  }
+
+  function renameGarden(id: string, name: string) {
+    const g = saved.find((p) => p.id === id)
+    if (!g) return
+    const record = { ...g, name, updatedAt: new Date().toISOString() }
+    const list = upsert(loadLocal(), record)
+    writeLocal(list)
+    setSaved(list)
+    if (id === currentId) setGardenName(name)
+    if (session) saveRemote(record).catch(() => setSaveState('account-failed'))
+  }
+
+  function deleteGarden(id: string) {
+    const list = loadLocal().filter((p) => p.id !== id)
+    writeLocal(list)
+    setSaved(list)
+    if (session) deleteRemote(id).catch(() => setSaveState('account-failed'))
+    if (id === currentId) {
+      setHistory({ past: [], present: EMPTY_PLAN })
+      lastSaved.current = EMPTY_PLAN
+      setCurrentId(null)
+      setGardenName('')
+      setSaveState(null)
+    }
+  }
+
   function startOver() {
     setMeasuring(false)
     setHistory((h) => commit(h, EMPTY_PLAN))
@@ -167,8 +273,31 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <h1>Garden Designer</h1>
-        <AccountButton />
+        {!showProjects && currentId && (
+          <p className="garden-status">
+            <span className="garden-name">{gardenName}</span>
+            {saveState && <span className={`save-state save-${saveState}`} role={saveState === 'failed' ? 'alert' : 'status'}>{SAVE_TEXT[saveState]}</span>}
+          </p>
+        )}
+        <div className="topbar-actions">
+          {!showProjects && <button type="button" onClick={() => setShowProjects(true)}>My gardens</button>}
+          <AccountButton session={session} />
+        </div>
       </header>
+
+      {showProjects ? (
+        <ProjectList
+          plans={saved}
+          currentId={currentId}
+          signedIn={!!session}
+          onOpen={openGarden}
+          onNew={newGarden}
+          onSample={openSample}
+          onRename={renameGarden}
+          onDelete={deleteGarden}
+          onBack={currentId || plan.outline.points.length ? () => setShowProjects(false) : undefined}
+        />
+      ) : (<>
 
       <div className="workspace">
         {isDesktop && (
@@ -194,6 +323,8 @@ export default function App() {
           onChooseAnother={(id) => openChooser({ replaceId: id })}
           onConcernAction={onConcernAction}
           dragPlantId={dragPlantId}
+          onSample={openSample}
+          onProjects={saved.length ? () => setShowProjects(true) : undefined}
           tools={isDesktop && <div className="canvas-tools" role="toolbar" aria-label="Drawing tools">{tools}</div>}
         />
 
@@ -221,6 +352,7 @@ export default function App() {
           </nav>
         </>
       )}
+      </>)}
     </div>
   )
 }

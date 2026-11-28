@@ -307,3 +307,28 @@ input[type='search']::placeholder { color: var(--muted); }
   .canvas-bar { position: absolute; inset: 0 0 auto; z-index: 5; max-height: 48%; overflow-y: auto; background: color-mix(in srgb, var(--canvas) 94%, transparent); border-bottom: 1px solid var(--line); }
   .canvas-bar:has(.canvas-status:empty) { display: none; }
 }
+
+/* Saving and the gardens list */
+.topbar h1 { white-space: nowrap; }
+.garden-status { margin: 0; display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.garden-name { font-weight: 600; }
+.save-state { color: var(--muted); font-size: 0.85rem; }
+.save-failed, .save-account-failed { color: var(--caution); }
+.save-failed { color: var(--danger); }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.projects { flex: 1; overflow-y: auto; width: 100%; max-width: 760px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 14px; }
+.projects-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.projects-head h2 { font-size: 1.4rem; }
+.projects-note { margin: 0; color: var(--muted); }
+.project-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.project-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.project-list li.is-current .project-name { color: var(--accent); }
+.project-open { flex: 1; min-width: 200px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; background: transparent; padding: 6px 8px; margin-left: -8px; text-align: left; min-height: 56px; border-radius: 8px; }
+.project-open:hover { background: var(--bed-fill); }
+.project-name { font-weight: 600; font-size: 1.05rem; }
+.current-tag { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.project-meta { color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.rename { flex: 1; min-width: 200px; }
+.confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.confirm span { font-weight: 500; }
+button.danger { background: var(--danger); border-color: var(--danger); color: var(--surface); font-weight: 600; }

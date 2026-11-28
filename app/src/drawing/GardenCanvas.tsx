@@ -33,6 +33,8 @@ type Props = {
   onChooseAnother: (plantingId: string) => void
   onConcernAction: (plantingId: string, c: Concern) => void
   dragPlantId: string | null
+  onSample: () => void
+  onProjects?: () => void
   tools?: ReactNode
 }
 
@@ -53,6 +55,7 @@ const toPoints = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ')
 export function GardenCanvas(props: Props) {
   const { history, setHistory, method, setMethod, measuring, setMeasuring, target, setTarget, onBedFinished, tools } = props
   const { placing, setPlacing, onAddPlant, onChooseAnother, onConcernAction, dragPlantId } = props
+  const { onSample, onProjects } = props
   const svgRef = useRef<SVGSVGElement>(null)
   const [unit, setUnit] = useState(1) // plan units per screen pixel
   const [stroke, setStroke] = useState<Pt[] | null>(null)
@@ -394,8 +397,8 @@ export function GardenCanvas(props: Props) {
             <button type="button" className="primary" onClick={() => setMethod('freehand')}>Sketch freehand</button>
           </div>
           <div className="first-run-actions secondary">
-            <button type="button" disabled>Open the sample garden</button>
-            <button type="button" disabled>My projects</button>
+            <button type="button" onClick={onSample}>Open the sample garden</button>
+            {onProjects && <button type="button" onClick={onProjects}>My gardens</button>}
           </div>
         </div>
       ) : (

@@ -42,6 +42,7 @@ export function nextBedName(beds: Bed[]) {
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 export const newBedId = () => `bed-${uid()}`
 export const newPlantingId = () => `pl-${uid()}`
+export const newGardenId = () => `garden-${uid()}`
 
 export function addBed(plan: Plan, id: string, points: Pt[] = [], closed = false): Plan {
   const bed: Bed = { id, name: nextBedName(plan.beds), points, closed, sun: 'unknown', soil: 'unknown', drainage: 'unknown' }

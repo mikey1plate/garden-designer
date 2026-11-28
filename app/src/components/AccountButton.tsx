@@ -1,20 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
-export function AccountButton() {
-  const [session, setSession] = useState<Session | null>(null)
+export function AccountButton({ session }: { session: Session | null }) {
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
-    return () => data.subscription.unsubscribe()
-  }, [])
-
-  if (!supabase) return <span className="account-note">Not connected: plans stay on this device</span>
+  if (!supabase) return null
 
   if (session) {
     return (
